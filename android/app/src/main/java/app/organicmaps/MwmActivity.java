@@ -1917,7 +1917,9 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     mLocationErrorDialog = new MaterialAlertDialogBuilder(this, R.style.MwmTheme_AlertDialog)
                                .setTitle(R.string.enable_location_services)
-                               .setMessage(R.string.location_is_disabled_long_text)
+                               // NonGPS shows an approximate position by cell towers and Wi-Fi at the start, the
+                               // user should know why there is none (serg/tasks#3412).
+                               .setMessage(R.string.nogps_location_denied_start)
                                .setOnDismissListener(dialog -> mLocationErrorDialog = null)
                                .setNegativeButton(R.string.close, null)
                                .show();

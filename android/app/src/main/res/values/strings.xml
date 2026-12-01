@@ -1014,8 +1014,16 @@
     <string name="nogps_background_following">Following the car by the OBD adapter</string>
     <!-- Source word in the bottom bar: the car is placed by the inertial navigation -->
     <string name="nogps_bar_inertial">Inertial</string>
-    <!-- Source word in the bottom bar: the position is from cell towers and Wi-Fi -->
-    <string name="nogps_bar_network">Network</string>
+    <!-- Source word in the bottom bar: the position is approximate, from cell towers and Wi-Fi, not GPS -->
+    <string name="nogps_bar_network">≈ Towers/Wi-Fi</string>
+    <!-- Source word in the bottom bar: at the start the approximate position is the last one the app has shown -->
+    <string name="nogps_bar_saved">≈ Last place</string>
+    <!-- Source word in the bottom bar: at the start the approximate position comes from the Alisaphone app -->
+    <string name="nogps_bar_alisaphone">≈ Alisaphone</string>
+    <!-- Source word in the bottom bar: there is no position, the location permission is not granted -->
+    <string name="nogps_bar_no_location_access">No location</string>
+    <!-- The dialog when the location permission is refused -->
+    <string name="nogps_location_denied_start">Without the location permission NonGPS can\'t show even an approximate position by cell towers and Wi-Fi. Allow the location for the app in the system settings.</string>
     <!-- Source word in the bottom bar: the user has put the car on the map -->
     <string name="nogps_bar_manual">Manual</string>
     <!-- State of GPS in the GPS sheet -->

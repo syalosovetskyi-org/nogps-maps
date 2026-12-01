@@ -41,6 +41,11 @@ public:
   static size_t constexpr kMaxPhantoms = 16;
   // A Wi-Fi position (tens of meters) is used at once after a coarse cell tower one (hundreds of meters).
   static double constexpr kMoreAccurateFactor = 2;
+  // Where spoofed GPS puts the phone around Kyiv: Lima, Peru. Nobody uses the app there, so a position in it is never
+  // trusted, even the first one after the start with nothing to compare it with (serg/tasks#3412).
+  static double constexpr kSpoofZoneLat = -12.05;
+  static double constexpr kSpoofZoneLon = -77.04;
+  static double constexpr kSpoofZoneRadiusM = 300'000;
 
   struct Trusted
   {
@@ -49,6 +54,9 @@ public:
   };
 
   bool IsSpoofed() const { return m_spoofed; }
+
+  /// \returns true if |position| is where spoofed GPS puts the phone, see kSpoofZoneLat.
+  static bool IsInSpoofZone(ms::LatLon const & position);
 
   /// \returns the wrong network points as "lat,lon;lat,lon".
   std::string SerializePhantoms() const;
@@ -91,6 +99,8 @@ private:
   std::optional<Network> m_network;
   std::optional<Trusted> m_trusted;
   bool m_spoofed = false;
+  // Spoofed only by a position in the spoof zone, without a reference that real GPS can be checked with.
+  bool m_spoofedByZoneOnly = false;
   int m_consistentCount = 0;
   // The first network position of a jump away from the last trusted one, waiting for a confirmation.
   std::optional<Jump> m_jump;

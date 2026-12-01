@@ -75,8 +75,17 @@ bool GpsSpoofingDetector::OnNetworkPosition(ms::LatLon const & position, double 
   return m_lastNetworkAccepted;
 }
 
+bool GpsSpoofingDetector::IsInSpoofZone(ms::LatLon const & position)
+{
+  return Distance(position, {kSpoofZoneLat, kSpoofZoneLon}) <= kSpoofZoneRadiusM;
+}
+
 bool GpsSpoofingDetector::AcceptNetworkPosition(ms::LatLon const & position, double accuracyM, int64_t timeMs)
 {
+  // Some phones mix GPS into the network position: a spoofed one comes from there too.
+  if (IsInSpoofZone(position))
+    return false;
+
   if (std::any_of(m_phantoms.cbegin(), m_phantoms.cend(),
                   [&](ms::LatLon const & phantom) { return Distance(position, phantom) <= kSamePointM; }))
   {
@@ -136,6 +145,15 @@ bool GpsSpoofingDetector::AcceptNetworkPosition(ms::LatLon const & position, dou
 
 bool GpsSpoofingDetector::CheckSatellitePosition(ms::LatLon const & position, int64_t timeMs)
 {
+  if (IsInSpoofZone(position))
+  {
+    if (!m_spoofed)
+      m_spoofedByZoneOnly = true;
+    m_spoofed = true;
+    m_consistentCount = 0;
+    return false;
+  }
+
   bool const consistent = IsConsistent(position, timeMs);
   if (!m_spoofed)
   {
@@ -145,6 +163,7 @@ bool GpsSpoofingDetector::CheckSatellitePosition(ms::LatLon const & position, in
       return true;
     }
     m_spoofed = true;
+    m_spoofedByZoneOnly = false;
     m_consistentCount = 0;
     return false;
   }
@@ -156,6 +175,7 @@ bool GpsSpoofingDetector::CheckSatellitePosition(ms::LatLon const & position, in
     return false;
 
   m_spoofed = false;
+  m_spoofedByZoneOnly = false;
   SetTrusted(position, timeMs);
   return true;
 }
@@ -174,8 +194,8 @@ bool GpsSpoofingDetector::IsConsistent(ms::LatLon const & position, int64_t time
     return Distance(position, m_trusted->m_position) <= tolerance;
   }
 
-  // Nothing to compare with.
-  return !m_spoofed;
+  // Nothing to compare with. After the spoof zone alone any other position is real GPS.
+  return !m_spoofed || m_spoofedByZoneOnly;
 }
 
 bool GpsSpoofingDetector::HasFreshNetwork(int64_t timeMs) const
