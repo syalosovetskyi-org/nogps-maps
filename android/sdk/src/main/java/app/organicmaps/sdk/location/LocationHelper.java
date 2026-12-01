@@ -10,6 +10,7 @@ import android.location.Location;
 import android.location.LocationManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
@@ -27,7 +28,9 @@ import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.NetworkPolicy;
 import app.organicmaps.sdk.util.log.Logger;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.TreeMap;
 import org.chromium.base.ObserverList;
 
@@ -62,6 +65,8 @@ public class LocationHelper implements BaseLocationProvider.Listener
   private final SensorHelper mSensorHelper;
 
   private static final String TAG = LocationState.LOCATION_TAG;
+  // The provider of the approximate start position, see StartPosition.
+  public static final String START_PROVIDER = "nogps-start";
 
   private final ObserverList<LocationListener> mListeners = new ObserverList<>();
   private final ObserverList.RewindableIterator<LocationListener> mListenersIterator = mListeners.rewindableIterator();
@@ -97,6 +102,31 @@ public class LocationHelper implements BaseLocationProvider.Listener
   private final MockLocationShare mMockShare;
   // Some providers (e.g. Google fused) don't report network positions separately, so request them explicitly.
   private final LocationListenerCompat mNetworkListener = this::onLocationChanged;
+
+  // The approximate position shown at the start until the core has one (serg/tasks#3412), the best source first.
+  @NonNull
+  private final List<StartPositionSource> mStartSources = new ArrayList<>();
+  @NonNull
+  private final SavedStartPositionSource mSavedStartSource;
+  @NonNull
+  private final StartPositionResolver mStartResolver = new StartPositionResolver();
+  private boolean mStartRequested;
+  // Shown as mSavedLocation, null once the core has a position.
+  @Nullable
+  private Location mStartLocation;
+  private final StartPositionSource.Callback mStartCallback = new StartPositionSource.Callback() {
+    @Override
+    public void onStartPosition(@NonNull StartPosition position)
+    {
+      onStartPositionFound(position);
+    }
+
+    @Override
+    public void onStartPositionUnavailable(@NonNull StartPositionSource source, @NonNull String reason)
+    {
+      Logger.w(TAG, "No start position from " + source.getName() + ": " + reason);
+    }
+  };
 
   /**
    * The platform part of the navigation without GPS.
@@ -135,6 +165,12 @@ public class LocationHelper implements BaseLocationProvider.Listener
     @Override
     public void onPosition(@NonNull Location location)
     {
+      if (mStartLocation != null)
+        Logger.i(TAG, "The start position is replaced by the core, source = " + location.getProvider());
+      // The core has a position of its own: late start positions must not replace it.
+      if (mStartRequested || mStartLocation != null)
+        finishStartPosition();
+      mSavedStartSource.save(location, System.currentTimeMillis(), false /* force */);
       mSavedLocation = location;
       mMyPosition = null;
       mMockShare.onPosition(location);
@@ -200,6 +236,101 @@ public class LocationHelper implements BaseLocationProvider.Listener
     mHandler = new Handler(Looper.getMainLooper());
     mMotionSensors = new MotionSensors(context);
     mMockShare = new MockLocationShare(context);
+    mSavedStartSource = new SavedStartPositionSource(context);
+    mStartSources.add(new NetworkStartPositionSource(context, this::onLocationChanged));
+    mStartSources.add(mSavedStartSource);
+  }
+
+  /**
+   * Adds a source of the start position, e.g. Alisaphone over the direct channel (serg/tasks#3171). The kind of its
+   * positions sets which one is shown, not the order of the sources.
+   */
+  @UiThread
+  public void addStartPositionSource(@NonNull StartPositionSource source)
+  {
+    mStartSources.add(0, source);
+    if (mStartRequested)
+      source.request(mStartCallback);
+  }
+
+  /**
+   * Asks the sources for the approximate position to show while the core has none: right after the start, before
+   * GPS, the car adapter or the inertial navigation give one.
+   */
+  @UiThread
+  private void requestStartPosition()
+  {
+    if (mSavedLocation != null && mSavedLocation != mStartLocation)
+    {
+      Logger.i(TAG, "No start position needed, the position is known, source = " + mSavedLocation.getProvider());
+      return;
+    }
+    final NoGps.Status status = NoGps.getStatus();
+    // The car restored where it was left is in the manual mode: the core shows it.
+    if (status.manualMode || status.getSource() != NoGps.PositionSource.NONE)
+    {
+      Logger.i(TAG, "No start position needed, the core has one, source = " + status.getSource()
+                        + " manual = " + status.manualMode);
+      return;
+    }
+    // Cell tower positions would throw the car off the route, the core doesn't use them while navigating either.
+    if (RoutingController.get().isNavigating())
+    {
+      Logger.i(TAG, "No start position while navigating");
+      return;
+    }
+    Logger.i(TAG, "Requesting the start position from " + mStartSources.size() + " sources");
+    mStartRequested = true;
+    mStartResolver.reset();
+    for (StartPositionSource source : mStartSources)
+      source.request(mStartCallback);
+  }
+
+  @UiThread
+  private void onStartPositionFound(@NonNull StartPosition position)
+  {
+    if (!mStartRequested)
+    {
+      Logger.w(TAG, "The start position came after the request was finished, ignoring it: " + position);
+      return;
+    }
+    if (mSavedLocation != null && mSavedLocation != mStartLocation)
+    {
+      Logger.i(TAG, "The core has a position, the start one is not needed: " + position);
+      finishStartPosition();
+      return;
+    }
+    final StartPositionResolver.Decision decision = mStartResolver.offer(position, System.currentTimeMillis());
+    if (decision != StartPositionResolver.Decision.SHOWN)
+    {
+      Logger.w(TAG, "Start position " + position + " is not shown: " + decision);
+      return;
+    }
+    final StartPosition shown = mStartResolver.getCurrent();
+    if (shown == null)
+      throw new IllegalStateException("No start position after it is shown");
+    Logger.i(TAG, "Start position = " + shown);
+    final Location location = new Location(START_PROVIDER);
+    location.setLatitude(shown.lat);
+    location.setLongitude(shown.lon);
+    location.setAccuracy(shown.accuracyM);
+    location.setTime(System.currentTimeMillis());
+    location.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+    mStartLocation = location;
+    mSavedLocation = location;
+    mMyPosition = null;
+    NoGps.setStartPosition(shown);
+    notifyLocationUpdated();
+  }
+
+  @UiThread
+  private void finishStartPosition()
+  {
+    mStartRequested = false;
+    for (StartPositionSource source : mStartSources)
+      source.cancel();
+    mStartLocation = null;
+    NoGps.setStartPosition(null);
   }
 
   /**
@@ -550,6 +681,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
     mHandler.postDelayed(mLocationTimeoutRunnable, LOCATION_UPDATE_TIMEOUT_MS);
     subscribeToGnssStatusUpdates();
     startNetworkUpdates();
+    requestStartPosition();
   }
 
   /**
@@ -564,6 +696,12 @@ public class LocationHelper implements BaseLocationProvider.Listener
     }
 
     Logger.i(TAG);
+    // The start position is asked anew on the next start, it is not saved as a position of the app.
+    mStartRequested = false;
+    for (StartPositionSource source : mStartSources)
+      source.cancel();
+    if (mSavedLocation != null && mSavedLocation != mStartLocation)
+      mSavedStartSource.save(mSavedLocation, System.currentTimeMillis(), true /* force */);
     if (!mSystemLocationPaused)
     {
       mLocationProvider.stop();

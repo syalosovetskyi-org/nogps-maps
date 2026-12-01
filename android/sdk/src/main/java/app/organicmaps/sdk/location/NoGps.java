@@ -194,6 +194,10 @@ public final class NoGps
     // How many other roads the car may be on after a turn that fitted several: the mark can be switched to them.
     @Keep
     public int otherMarks;
+    // Not from the core: the approximate start position is shown while the source is NONE, see StartPosition.
+    // The accuracy is of it then.
+    @Nullable
+    public StartPosition.Kind startKind;
 
     /**
      * The adapter tells the speed of the car: the car is followed by it. Without the car data, e.g. on a
@@ -328,12 +332,27 @@ public final class NoGps
     return location;
   }
 
+  // Shown while the core has no position, see LocationHelper.
+  @Nullable
+  private static StartPosition sStartPosition;
+
   @NonNull
   public static Status getStatus()
   {
     final Status status = new Status();
     nativeGetStatus(status);
+    if (status.getSource() == PositionSource.NONE && sStartPosition != null)
+    {
+      status.startKind = sStartPosition.kind;
+      status.accuracyM = sStartPosition.accuracyM;
+    }
     return status;
+  }
+
+  @UiThread
+  static void setStartPosition(@Nullable StartPosition position)
+  {
+    sStartPosition = position;
   }
 
   /// The Organic Maps version the build is based on, "2026.10.27-10", see tools/unix/nogps_version.sh.

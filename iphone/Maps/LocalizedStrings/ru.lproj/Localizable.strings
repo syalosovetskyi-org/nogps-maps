@@ -1288,7 +1288,6 @@
 
 /* A route is asked for while there is no GPS and no mark of the user */
 "nogps_no_position_for_route" = "Нет позиции: маршрут строить неоткуда. Нажмите кнопку с пальцем и коснитесь дороги, где вы находитесь";
-
 "nogps_about_title" = "О NonGPS Maps";
 
 /* NonGPS Maps version in About, %@ is like 2026.11.08 (26110807, abcdef12) */
@@ -1296,11 +1295,12 @@
 
 /* Under the NonGPS Maps version in About, %@ is the Organic Maps version like 2026.10.27-10 */
 "nogps_based_on" = "На основе Organic Maps %@";
-/* Source word in the bottom bar: the car is placed by the sensor box */
+
+/* Source word in the bottom bar: the car is placed by the inertial navigation */
 "nogps_bar_inertial" = "Инерциально";
 
-/* Source word in the bottom bar: the position is from cell towers and Wi-Fi */
-"nogps_bar_network" = "Сеть";
+/* Source word in the bottom bar: the position is approximate, from cell towers and Wi-Fi, not GPS */
+"nogps_bar_network" = "≈ Вышки/Wi-Fi";
 
 /* Source word in the bottom bar: the user has put the car on the map */
 "nogps_bar_manual" = "Вручную";

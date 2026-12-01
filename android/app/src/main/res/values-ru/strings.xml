@@ -1024,8 +1024,16 @@
     <string name="nogps_background_following">Машина ведётся по OBD-адаптеру</string>
     <!-- Source word in the bottom bar: the car is placed by the inertial navigation -->
     <string name="nogps_bar_inertial">Инерциально</string>
-    <!-- Source word in the bottom bar: the position is from cell towers and Wi-Fi -->
-    <string name="nogps_bar_network">Сеть</string>
+    <!-- Source word in the bottom bar: the position is approximate, from cell towers and Wi-Fi, not GPS -->
+    <string name="nogps_bar_network">≈ Вышки/Wi-Fi</string>
+    <!-- Source word in the bottom bar: at the start the approximate position is the last one the app has shown -->
+    <string name="nogps_bar_saved">≈ Прошлая точка</string>
+    <!-- Source word in the bottom bar: at the start the approximate position comes from the Alisaphone app -->
+    <string name="nogps_bar_alisaphone">≈ Алисафон</string>
+    <!-- Source word in the bottom bar: there is no position, the location permission is not granted -->
+    <string name="nogps_bar_no_location_access">Без геолокации</string>
+    <!-- The dialog when the location permission is refused -->
+    <string name="nogps_location_denied_start">Без доступа к геолокации NonGPS не покажет даже приблизительную точку по вышкам и Wi-Fi. Разрешите геолокацию для приложения в настройках системы.</string>
     <!-- Source word in the bottom bar: the user has put the car on the map -->
     <string name="nogps_bar_manual">Вручную</string>
     <!-- State of GPS in the GPS sheet -->

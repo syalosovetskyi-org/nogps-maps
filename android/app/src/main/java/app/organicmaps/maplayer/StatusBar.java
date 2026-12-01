@@ -11,6 +11,7 @@ import androidx.annotation.ColorRes;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.widget.ImageViewCompat;
@@ -18,6 +19,7 @@ import app.organicmaps.R;
 import app.organicmaps.nogps.SensorsBottomSheet;
 import app.organicmaps.sdk.location.LocationUtils;
 import app.organicmaps.sdk.location.NoGps;
+import app.organicmaps.sdk.location.StartPosition;
 import app.organicmaps.util.ThemeUtils;
 
 /**
@@ -127,6 +129,8 @@ public class StatusBar
                                   : getGpsStateText(context, status);
     final String accuracy = getAccuracyText(context, status);
     final StringBuilder text = new StringBuilder(title);
+    if (status.startKind != null)
+      text.append(", ").append(context.getString(getStartWord(status.startKind)));
     if (!state.isEmpty())
       text.append(", ").append(state);
     if (accuracy != null)
@@ -143,7 +147,28 @@ public class StatusBar
       case NETWORK -> context.getString(R.string.nogps_bar_network);
       case MANUAL -> context.getString(R.string.nogps_bar_manual);
       case INERTIAL -> context.getString(R.string.nogps_bar_inertial);
-      case NONE -> "—";
+      case NONE ->
+      {
+        if (status.startKind != null)
+          yield context.getString(getStartWord(status.startKind));
+        // Without the permission there is no position at all: the user should know why.
+        yield LocationUtils.checkLocationPermission(context) ? "—"
+                                                              : context.getString(R.string.nogps_bar_no_location_access);
+      }
+    };
+  }
+
+  /**
+   * The word for the approximate start position, shown until the navigation without GPS has a position.
+   */
+  @StringRes
+  public static int getStartWord(@NonNull StartPosition.Kind kind)
+  {
+    return switch (kind)
+    {
+      case ALISAPHONE -> R.string.nogps_bar_alisaphone;
+      case NETWORK -> R.string.nogps_bar_network;
+      case SAVED -> R.string.nogps_bar_saved;
     };
   }
 
@@ -153,7 +178,7 @@ public class StatusBar
   @Nullable
   public static String getAccuracyText(@NonNull Context context, @NonNull NoGps.Status status)
   {
-    if (status.getSource() == NoGps.PositionSource.NONE)
+    if (status.getSource() == NoGps.PositionSource.NONE && status.startKind == null)
       return null;
     return "±" + formatAccuracy(context, status.accuracyM);
   }

@@ -135,6 +135,23 @@ UNIT_TEST(NoGps_Spoofing_TrustsGpsWithoutAnyReference)
   TEST(detector.CheckSatellitePosition(kKyiv, 0), ());
 }
 
+// The first position after the start has nothing to compare with, but spoofed GPS is always in the same place.
+UNIT_TEST(NoGps_Spoofing_NeverTrustsSpoofZone)
+{
+  GpsSpoofingDetector detector;
+  TEST(GpsSpoofingDetector::IsInSpoofZone(kLima), ());
+  TEST(!GpsSpoofingDetector::IsInSpoofZone(kKyiv), ());
+  TEST(!detector.CheckSatellitePosition(kLima, 0), ());
+  TEST(detector.IsSpoofed(), ());
+  // Some phones mix GPS into the network position.
+  TEST(!detector.OnNetworkPosition(kLima, 70, 1000), ());
+  // Real GPS is trusted after the consistent positions, as after any spoofing.
+  int64_t time = 2000;
+  for (int i = 1; i < GpsSpoofingDetector::kConsistentPositionsToRecoverWithoutNetwork; ++i)
+    TEST(!detector.CheckSatellitePosition(kKyiv, time += 1000), (i));
+  TEST(detector.CheckSatellitePosition(kKyiv, time += 1000), ());
+}
+
 UNIT_TEST(NoGps_Spoofing_DetectsJumpWithoutNetwork)
 {
   GpsSpoofingDetector detector;

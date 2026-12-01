@@ -46230,11 +46230,39 @@ ru = Инерциально
 uk = Інерціально
 
 [nogps_bar_network]
-comment = Source word in the bottom bar: the position is from cell towers and Wi-Fi
+comment = Source word in the bottom bar: the position is approximate, from cell towers and Wi-Fi, not GPS
 tags = android-app,apple-maps
-en = Network
-ru = Сеть
-uk = Мережа
+en = ≈ Towers/Wi-Fi
+ru = ≈ Вышки/Wi-Fi
+uk = ≈ Вежі/Wi-Fi
+
+[nogps_bar_saved]
+comment = Source word in the bottom bar: at the start the approximate position is the last one the app has shown
+tags = android-app
+en = ≈ Last place
+ru = ≈ Прошлая точка
+uk = ≈ Попередня точка
+
+[nogps_bar_alisaphone]
+comment = Source word in the bottom bar: at the start the approximate position comes from the Alisaphone app
+tags = android-app
+en = ≈ Alisaphone
+ru = ≈ Алисафон
+uk = ≈ Алісафон
+
+[nogps_bar_no_location_access]
+comment = Source word in the bottom bar: there is no position, the location permission is not granted
+tags = android-app
+en = No location
+ru = Без геолокации
+uk = Без геолокації
+
+[nogps_location_denied_start]
+comment = The dialog when the location permission is refused
+tags = android-app
+en = Without the location permission NonGPS can't show even an approximate position by cell towers and Wi-Fi. Allow the location for the app in the system settings.
+ru = Без доступа к геолокации NonGPS не покажет даже приблизительную точку по вышкам и Wi-Fi. Разрешите геолокацию для приложения в настройках системы.
+uk = Без доступу до геолокації NonGPS не покаже навіть приблизну точку за вежами та Wi-Fi. Дозвольте геолокацію для застосунку в налаштуваннях системи.
 
 [nogps_bar_manual]
 comment = Source word in the bottom bar: the user has put the car on the map
