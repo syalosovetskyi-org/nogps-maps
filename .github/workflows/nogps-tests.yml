@@ -1,0 +1,226 @@
+# Tests of NonGPS Maps: Android unit tests (sdk, app), NoGps C++ tests, strings and detekt.
+# The upstream checks of the fork are switched off; this file is the fork's own test CI.
+# A separate file so the fork can keep pulling upstream without conflicts.
+# Runner: the same as nogps-apk.yml. The fork is public: GitHub-hosted runners are free here,
+# boat runners do not pick up public repos (see nogps-apk.yml).
+# Rule: a failing test makes the job red. No continue-on-error, no `|| true`;
+# a step that cannot do its work fails with the reason instead of passing.
+name: NoGPS tests
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - .agents/**
+      - .claude/**
+      - .gemini/**
+      - '**/*.md'
+  pull_request:
+    paths-ignore:
+      - .agents/**
+      - .claude/**
+      - .gemini/**
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nogps-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android-unit:
+    name: Android unit tests (sdk, app)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 200 # versioning script needs today's commits
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      # Unit tests run on the JVM: no native build, no emulator.
+      # --continue: every test task runs even if an earlier one fails; the build still fails.
+      - name: Run unit tests
+        working-directory: android
+        run: >-
+          ./gradlew --no-daemon --continue
+          :sdk:testDebugUnitTest
+          :app:testWebDebugUnitTest
+          :app:testCarDebugUnitTest
+
+      - name: Check the test reports
+        if: ${{ !cancelled() }}
+        run: >-
+          python3 .github/scripts/nogps_junit_check.py
+          android/sdk testDebugUnitTest
+          android/app testWebDebugUnitTest
+          android/app testCarDebugUnitTest
+
+      - name: Upload test reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: android-unit-test-reports
+          path: |
+            android/sdk/build/reports/tests/
+            android/app/build/reports/tests/
+          if-no-files-found: warn
+          retention-days: 7
+
+  cpp-nogps:
+    name: C++ NoGps tests (map_tests NoGps_*)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space by removing .NET, Android and Haskell
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+
+      - name: Install build tools and dependencies
+        run: |
+          sudo apt-get update -y -qq
+          sudo apt-get install -y -qq \
+              clang-19 \
+              cmake \
+              libgl1-mesa-dev \
+              libglvnd-dev \
+              libharfbuzz-dev \
+              libxcursor-dev \
+              libxi-dev \
+              libxinerama-dev \
+              libxrandr-dev \
+              ninja-build \
+              qt6-base-dev \
+              qt6-positioning-dev
+
+      - name: Checkout sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Parallel submodules checkout
+        run: git submodule update --depth 1 --init --recursive --jobs=$(($(nproc) * 20))
+
+      - name: Configure ccache
+        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+        with:
+          key: nogps-tests-map-tests
+          max-size: 2G
+
+      - name: Configure cmake
+        env:
+          CC: clang-19
+          CXX: clang++-19
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: cmake --preset ci -DCMAKE_BUILD_TYPE=Debug -DSKIP_QT_GUI=ON
+
+      # The NoGps C++ tests live in map_tests (nogps_*_tests.cpp); there is no separate binary.
+      - name: Build map_tests
+        run: cmake --build --preset ci --target map_tests
+
+      # testingmain passes when the filter matches nothing, so the count is checked here:
+      # every NoGps_ test the binary lists must have run.
+      - name: Run NoGps tests
+        working-directory: build
+        run: |
+          set -o pipefail
+          root="$GITHUB_WORKSPACE"
+          args=(--data_path="$root/data" --user_resource_path="$root/data" --writable_path="$PWD/test_writable/map_tests")
+          mkdir -p test_writable/map_tests
+          # awk instead of grep -c: grep exits 1 on zero matches, and the count is checked below.
+          ./map_tests "${args[@]}" --list_tests > nogps_list.txt
+          expected=$(awk '/::NoGps_/ {n++} END {print n+0}' nogps_list.txt)
+          in_source=$(cat "$root"/libs/map/map_tests/*.cpp | awk '/^UNIT_TEST\(NoGps_/ {n++} END {print n+0}')
+          echo "NoGps tests: $expected in the binary, $in_source in the sources"
+          if [ "$expected" -eq 0 ]; then
+            echo "::error::map_tests lists no NoGps_ tests"; exit 1
+          fi
+          if [ "$expected" -ne "$in_source" ]; then
+            echo "::error::map_tests lists $expected NoGps_ tests, the sources have $in_source"; exit 1
+          fi
+          start=$(date +%s)
+          ./map_tests "${args[@]}" --filter='::NoGps_' 2>&1 | tee nogps_tests.log
+          ran=$(awk '/Running .*::NoGps_/ {n++} END {print n+0}' nogps_tests.log)
+          if [ "$ran" -ne "$expected" ]; then
+            echo "::error::ran $ran NoGps_ tests of $expected"; exit 1
+          fi
+          {
+            echo "### C++ NoGps tests"
+            echo
+            echo "map_tests --filter='::NoGps_': **$ran passed** of $expected in $(( $(date +%s) - start )) s"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  strings:
+    name: Translation strings
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 1
+
+      - name: Twine submodule checkout
+        run: git submodule update --depth 1 --init -- tools/python/twine
+
+      - name: Validate string files
+        run: tools/unix/strings_validate_format.sh
+
+      - name: Run translation key matcher unit tests
+        run: python3 tools/python/validate_translation_keys_test.py
+
+      - name: Validate translation keys
+        run: tools/unix/strings_validate_keys.sh
+
+      - name: Generate localization files
+        run: tools/unix/generate_localizations.sh
+
+      # Unlike upstream (a warning), stale generated files fail the check: the fork has no maintainer
+      # who regenerates them later.
+      - name: Verify generated localization files
+        run: |
+          git add -A
+          if ! git diff --cached --exit-code --stat; then
+            echo "::error::Generated localization files are stale: run tools/unix/generate_localizations.sh and commit the result"
+            exit 1
+          fi
+
+  detekt:
+    name: Kotlin static analysis (detekt)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install detekt
+        run: |
+          version=$(grep -E '^detekt\s*=' android/gradle/libs.versions.toml | grep -oE '"[^"]+"' | tr -d '"')
+          if [ -z "$version" ]; then
+            echo "::error::Failed to parse the detekt version from android/gradle/libs.versions.toml"
+            exit 1
+          fi
+          curl -fsSL -o detekt-cli.jar "https://github.com/detekt/detekt/releases/download/v${version}/detekt-cli-${version}-all.jar"
+          echo "detekt $(java -jar detekt-cli.jar --version)"
+
+      - name: Run detekt
+        run: java -jar detekt-cli.jar --build-upon-default-config --input android/ --config android/detekt.yml
