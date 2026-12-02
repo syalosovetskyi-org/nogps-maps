@@ -47,6 +47,11 @@ public:
   /// \param accel the acceleration in the phone axes, m/s², the reaction to gravity points up.
   void OnAccel(Vec3 const & accel);
 
+  /// The car speed from outside the core: another device of the car reads it (serg/tasks#3416, the phone of the
+  /// driver gives it to the head unit). The source is connected while it comes, as with the adapter.
+  /// \param timeMs monotonic time the speed was measured at, the time base of the clock.
+  void OnExternalSpeed(int speedKmh, int64_t timeMs);
+
   Elm327Session * GetElm327() { return m_elm327.get(); }
 
 private:
@@ -79,6 +84,8 @@ private:
 
   int m_speedKmh = -1;
   int64_t m_speedTimeMs = 0;
+  // The time of the last speed from outside, nothing if none has come since the start.
+  std::optional<int64_t> m_externalSpeedTimeMs;
   // Since when the car stands, nothing while it drives.
   std::optional<int64_t> m_stoppedSinceMs;
 };

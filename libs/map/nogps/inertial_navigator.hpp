@@ -391,6 +391,8 @@ public:
   // The platform events, passed to the source they are for.
   void OnGyro(int64_t timestampNs, Vec3 const & gyro);
   void OnAccel(int64_t timestampNs, Vec3 const & accel);
+  /// The car speed from outside the core, see PhoneMotion::OnExternalSpeed. Ignored with a source of its own.
+  void OnExternalSpeed(int speedKmh, int64_t timeMs);
   void OnElm327Connected();
   void OnElm327Bytes(std::string_view data);
   void OnElm327Closed(std::string const & reason);

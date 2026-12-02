@@ -197,6 +197,71 @@ UNIT_TEST(NoGps_Engine_StartsTheSource)
   TEST(!env.m_delegate.m_sensorsStarted, ());
 }
 
+// The sensors and the car speed come from another device (serg/tasks#3416, NoGps.External on Android): the phone
+// source of the core takes them, its own sensors and adapter are not used. A synthetic trip: the car stands while
+// the gyroscope is calibrated, is marked on the street and drives east 5 s at 36 km/h.
+UNIT_TEST(NoGps_Engine_ExternalSpeedAndGyroDriveInertialPosition)
+{
+  NewUser user;
+  user.m_storage.Set(Storage::kInertialEnabled, true);
+  auto status = user.Start();
+  TEST(status.m_inertialStarted, ());
+  TEST(user.m_delegate.m_elm327Connects.empty(), ());
+  TEST_EQUAL(status.m_sourceState, SourceState::Disconnected, ());
+
+  Engine & engine = user.m_engine;
+  TestClock & clock = user.m_clock;
+  int64_t lastSpeedMs = 0;
+  // 50 samples a second of the device lying flat, the speed once a second as the phone sends it, |late| ms after it
+  // has been read.
+  auto const drive = [&](int64_t ms, int speedKmh, double yawRateDegS, bool speed = true)
+  {
+    int64_t constexpr late = 150;
+    for (int64_t t = 0; t < ms; t += 20)
+    {
+      clock.Advance(20);
+      int64_t const ns = clock.NowMs() * 1'000'000;
+      engine.OnAccel(ns, 0, 0, 9.81);
+      // Clockwise is a negative rotation around the screen normal.
+      engine.OnGyro(ns, 0, 0, -math::DegToRad(yawRateDegS));
+      if (speed && clock.NowMs() - lastSpeedMs >= 1000)
+      {
+        lastSpeedMs = clock.NowMs();
+        engine.OnExternalSpeed(speedKmh, clock.NowMs() - late);
+      }
+    }
+  };
+
+  drive(1000, 0, 0);
+  status = engine.GetStatus();
+  TEST_EQUAL(status.m_sourceState, SourceState::Connected, ());
+  TEST_EQUAL(status.m_speedKmh, 0, ());
+  engine.Calibrate();
+  drive(4000, 0, 0);
+  TEST_EQUAL(engine.GetStatus().m_calibration, CalibrationState::Done, ());
+
+  engine.SetManualMode(true);
+  TEST(engine.PlaceMarkByTap(At(0, 3)), ());
+  TEST_EQUAL(user.m_delegate.m_positions.back().m_provider, Provider::Manual, ());
+
+  drive(5000, 36, 0);
+  Fix const & driven = user.m_delegate.m_positions.back();
+  TEST_EQUAL(driven.m_provider, Provider::Inertial, ());
+  // 50 m in 5 s, less the lag of the speed.
+  TEST_GREATER(East(driven.m_position), 35, ());
+  TEST_LESS(East(driven.m_position), 60, ());
+  TEST_LESS(std::fabs(North(driven.m_position)), 2, ());
+  status = engine.GetStatus();
+  TEST_EQUAL(status.m_source, PositionSource::Inertial, ());
+  TEST_EQUAL(status.m_sourceState, SourceState::Connected, ());
+  TEST_EQUAL(status.m_speedKmh, 36, ());
+
+  // The phone has gone: the source has no car data, nothing reconnects an adapter.
+  drive(3000, 36, 0, false /* speed */);
+  TEST_EQUAL(engine.GetStatus().m_sourceState, SourceState::NoCarData, ());
+  TEST(user.m_delegate.m_elm327Connects.empty(), ());
+}
+
 UNIT_TEST(NoGps_Engine_MarkIsOnRoadAndShowsCarHeading)
 {
   Env env(false /* inertial */);

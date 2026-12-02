@@ -305,6 +305,12 @@ void Engine::OnAccel(int64_t timestampNs, double x, double y, double z)
     m_inertial->OnAccel(timestampNs, {x, y, z});
 }
 
+void Engine::OnExternalSpeed(int speedKmh, int64_t timeMs)
+{
+  if (m_inertial)
+    m_inertial->OnExternalSpeed(speedKmh, timeMs);
+}
+
 void Engine::OnElm327Connected()
 {
   if (m_inertial)

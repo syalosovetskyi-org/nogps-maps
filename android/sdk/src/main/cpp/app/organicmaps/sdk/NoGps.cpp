@@ -206,6 +206,12 @@ JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeOnAccel(JNIEnv *, j
   NoGpsEngine().OnAccel(timestampNs, x, y, z);
 }
 
+JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeOnExternalSpeed(JNIEnv *, jclass, jint speedKmh,
+                                                                            jlong timeMs)
+{
+  NoGpsEngine().OnExternalSpeed(speedKmh, timeMs);
+}
+
 JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeOnElm327Connected(JNIEnv *, jclass)
 {
   NoGpsEngine().OnElm327Connected();

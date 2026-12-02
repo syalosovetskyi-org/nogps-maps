@@ -222,6 +222,9 @@ public:
   // The sensors of the phone, Android axes and units: rad/s counter-clockwise, m/s² with the reaction to gravity.
   void OnGyro(int64_t timestampNs, double x, double y, double z);
   void OnAccel(int64_t timestampNs, double x, double y, double z);
+  /// The car speed from another device of the car, see PhoneMotion::OnExternalSpeed.
+  /// \param timeMs monotonic time the speed was measured at, the time base of the clock.
+  void OnExternalSpeed(int speedKmh, int64_t timeMs);
   void OnElm327Connected();
   void OnElm327Bytes(std::string_view data);
   void OnElm327Closed(std::string const & reason);

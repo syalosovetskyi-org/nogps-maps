@@ -32,11 +32,20 @@ void PhoneMotion::Stop()
 {
   m_elm327.reset();
   m_speedKmh = -1;
+  m_externalSpeedTimeMs.reset();
   m_lastGyroTimestampNs = 0;
 }
 
 SourceState PhoneMotion::GetState() const
 {
+  // The speed from outside is the source while it is fresh, even if an adapter is chosen too.
+  if (m_externalSpeedTimeMs)
+  {
+    if (m_clock.NowMs() - *m_externalSpeedTimeMs < kSpeedStaleMs)
+      return SourceState::Connected;
+    if (!m_elm327)
+      return SourceState::NoCarData;
+  }
   return m_elm327 ? m_elm327->GetState() : SourceState::Disconnected;
 }
 
@@ -46,6 +55,19 @@ void PhoneMotion::Calibrate()
   m_calibrator.Reset();
   m_calibrationMoved = false;
   m_calibrationState = CalibrationState::Calibrating;
+}
+
+void PhoneMotion::OnExternalSpeed(int speedKmh, int64_t timeMs)
+{
+  if (speedKmh < 0)
+  {
+    LOG(LWARNING, ("External speed ignored:", speedKmh, "km/h"));
+    return;
+  }
+  if (!m_externalSpeedTimeMs)
+    LOG(LINFO, ("External car speed comes"));
+  m_externalSpeedTimeMs = timeMs;
+  OnSpeed(speedKmh, timeMs);
 }
 
 void PhoneMotion::OnSpeed(int speedKmh, int64_t timeMs)
