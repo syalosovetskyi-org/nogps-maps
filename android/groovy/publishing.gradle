@@ -5,7 +5,9 @@ ext.Publish = { Project project, Map<String, Object> props ->
   android {
     defaultConfig {
       aarMetadata {
-        minCompileSdk = propCompileSdkVersion.toInteger()
+        // -PaarMinCompileSdk=35 lets an app on an older compileSdk take the AAR as a file (serg/tasks#3416): the
+        // library is still compiled against propCompileSdkVersion, the newer APIs are called behind SDK_INT checks.
+        minCompileSdk = (project.findProperty('aarMinCompileSdk') ?: propCompileSdkVersion).toString().toInteger()
       }
     }
   }

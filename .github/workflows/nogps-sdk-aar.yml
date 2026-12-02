@@ -1,0 +1,104 @@
+# The :sdk library as a stripped release AAR for arm64-v8a only, for the NonGPS tab of the Alisaphone head unit
+# build (serg/tasks#3416). Alisaphone (AGP 8, compileSdk 35) takes it as a file, so the AAR metadata allows
+# compileSdk 35. Public fork: GitHub-hosted runners are free here.
+name: NoGPS SDK AAR
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'feat/3416-**'
+    paths-ignore:
+      - .agents/**
+      - .claude/**
+      - .gemini/**
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nogps-sdk-aar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  aar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      NDK_VERSION: 29.0.14206865   # android/gradle.properties: propNdkVersion
+    steps:
+      - name: Install build tools
+        run: |
+          sudo apt-get update -y -qq
+          sudo apt-get install -y -qq ninja-build cmake git
+
+      - name: Checkout sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 200 # versioning script needs today's commits
+
+      - name: Parallel submodules checkout
+        run: git submodule update --depth 1 --init --recursive --jobs=$(($(nproc) * 20))
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Install NDK
+        run: sdkmanager --install "ndk;${NDK_VERSION}"
+
+      - name: Configure ccache
+        uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+        with:
+          key: nogps-sdk-aar-release
+
+      - name: Build the release AAR (arm64-v8a)
+        working-directory: android
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: ./gradlew -Parm64 -PaarMinCompileSdk=35 :sdk:assembleRelease :sdk:location:core:assembleRelease
+
+      - name: Check the AAR
+        run: |
+          set -euo pipefail
+          aar=android/sdk/build/outputs/aar/sdk-release.aar
+          core=android/sdk/location/core/build/outputs/aar/core-release.aar
+          ls -l "$aar" "$core"
+          libs=$(unzip -Z1 "$aar" | grep '\.so$')
+          echo "native libraries: $libs"
+          if [ "$libs" != "jni/arm64-v8a/liborganicmaps.so" ]; then
+            echo "::error::the AAR must have only jni/arm64-v8a/liborganicmaps.so, it has: $libs"; exit 1
+          fi
+          meta=$(unzip -p "$aar" META-INF/com/android/build/gradle/aar-metadata.properties)
+          echo "$meta"
+          echo "$meta" | grep -qx 'minCompileSdk=35' || { echo '::error::minCompileSdk is not 35'; exit 1; }
+          unzip -lv "$aar" jni/arm64-v8a/liborganicmaps.so
+          unzip -p "$aar" jni/arm64-v8a/liborganicmaps.so > "$RUNNER_TEMP/lib.so"
+          file -b "$RUNNER_TEMP/lib.so"
+          if file -b "$RUNNER_TEMP/lib.so" | grep -q 'not stripped'; then
+            echo '::error::liborganicmaps.so is not stripped'; exit 1
+          fi
+          mkdir -p out
+          cp "$aar" out/nogps-sdk-release.aar
+          cp "$core" out/nogps-location-core-release.aar
+          (cd out && sha256sum *.aar | tee SHA256SUMS)
+
+      - name: Short sha
+        id: sha
+        run: echo "short=${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the AAR
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: nogps-sdk-aar-${{ steps.sha.outputs.short }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 30
