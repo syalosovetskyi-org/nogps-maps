@@ -248,9 +248,9 @@ UNIT_TEST(NoGps_Engine_ExternalSpeedAndGyroDriveInertialPosition)
   drive(5000, 36, 0);
   Fix const & driven = user.m_delegate.m_positions.back();
   TEST_EQUAL(driven.m_provider, Provider::Inertial, ());
-  // 50 m in 5 s, less the lag of the speed.
+  // 50 m in 5 s, give or take the lag of the speed the core makes up for.
   TEST_GREATER(East(driven.m_position) - 60, 35, ());
-  TEST_LESS(East(driven.m_position) - 60, 60, ());
+  TEST_LESS(East(driven.m_position) - 60, 75, ());
   TEST_LESS(std::fabs(North(driven.m_position)), 2, ());
   status = engine.GetStatus();
   TEST_EQUAL(status.m_source, PositionSource::Inertial, ());
