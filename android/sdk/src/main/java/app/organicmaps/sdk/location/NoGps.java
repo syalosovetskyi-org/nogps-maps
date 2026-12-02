@@ -9,6 +9,7 @@ import androidx.annotation.UiThread;
 import androidx.core.location.LocationCompat;
 import app.organicmaps.sdk.BuildConfig;
 import app.organicmaps.sdk.util.Config;
+import app.organicmaps.sdk.util.log.Logger;
 import java.util.Locale;
 
 /**
@@ -272,10 +273,115 @@ public final class NoGps
 
   private NoGps() {}
 
+  // The core has the navigation without GPS: create() has been called once the framework is initialized.
+  private static boolean sCreated;
+
   @UiThread
   static void create(@NonNull Delegate delegate)
   {
     nativeCreate(delegate);
+    sCreated = true;
+  }
+
+  /**
+   * The sensors of another device instead of the own ones (serg/tasks#3416): an application that has GPS, the
+   * motion sensors and the car speed from elsewhere, e.g. a head unit that gets them from the phone of the driver.
+   * {@link #setEnabled} goes before {@link LocationHelper#startExternal}: then the core doesn't touch SensorManager,
+   * the system location and its own ELM327 adapter, and takes the positions and sensors only from here.
+   * Everything is called on the UI thread, the times are in the base of SystemClock.elapsedRealtime().
+   */
+  public static final class External
+  {
+    private static final String TAG = External.class.getSimpleName();
+
+    private static boolean sEnabled;
+    // What has been dropped before the core was created, logged once a kind.
+    private static boolean sDropLogged;
+
+    private External() {}
+
+    public static boolean isEnabled()
+    {
+      return sEnabled;
+    }
+
+    @UiThread
+    public static void setEnabled(boolean enabled)
+    {
+      if (sEnabled != enabled)
+        Logger.i(TAG, "External sensors = " + enabled);
+      sEnabled = enabled;
+    }
+
+    /**
+     * @return false if the core can't take it yet: it is not created or the external sensors are off.
+     */
+    @UiThread
+    public static boolean isReady()
+    {
+      return sEnabled && sCreated;
+    }
+
+    /**
+     * A position as from GPS or the cell towers: the provider of the location tells which, see
+     * {@link LocationManager#GPS_PROVIDER} and {@link LocationManager#NETWORK_PROVIDER}. The elapsed realtime of
+     * the location is in the clock of this device.
+     */
+    @UiThread
+    public static boolean onFix(@NonNull Location location)
+    {
+      if (!checkReady("fix"))
+        return false;
+      onLocation(location, false /* lastKnownNetwork */);
+      return true;
+    }
+
+    /// The rotation rate, rad/s, in the axes of the device that measures it, counter-clockwise positive.
+    @UiThread
+    public static boolean onGyro(long timestampNs, float x, float y, float z)
+    {
+      if (!checkReady("gyroscope"))
+        return false;
+      nativeOnGyro(timestampNs, x, y, z);
+      return true;
+    }
+
+    /// The acceleration, m/s², in the axes of the same device as the gyroscope, the reaction to gravity points up.
+    @UiThread
+    public static boolean onAccel(long timestampNs, float x, float y, float z)
+    {
+      if (!checkReady("accelerometer"))
+        return false;
+      nativeOnAccel(timestampNs, x, y, z);
+      return true;
+    }
+
+    /// The speed of the car, e.g. read by OBD on another device. The inertial navigation follows the car by it.
+    @UiThread
+    public static boolean onCarSpeed(int speedKmh, long timeMs)
+    {
+      if (speedKmh < 0)
+      {
+        Logger.w(TAG, "Car speed ignored: " + speedKmh + " km/h");
+        return false;
+      }
+      if (!checkReady("car speed"))
+        return false;
+      nativeOnExternalSpeed(speedKmh, timeMs);
+      return true;
+    }
+
+    private static boolean checkReady(@NonNull String what)
+    {
+      if (isReady())
+        return true;
+      if (!sDropLogged)
+      {
+        sDropLogged = true;
+        Logger.w(TAG, "Dropped: " + what + ", enabled = " + sEnabled + ", core created = " + sCreated);
+      }
+      return false;
+    }
   }
 
   @UiThread
@@ -398,6 +504,8 @@ public final class NoGps
   static native void nativeOnGyro(long timestampNs, float x, float y, float z);
 
   static native void nativeOnAccel(long timestampNs, float x, float y, float z);
+
+  static native void nativeOnExternalSpeed(int speedKmh, long timeMs);
 
   static native void nativeOnElm327Connected();
 

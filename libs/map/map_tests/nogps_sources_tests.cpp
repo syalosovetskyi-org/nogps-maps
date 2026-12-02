@@ -204,4 +204,52 @@ UNIT_TEST(NoGps_PhoneMotion_CalibrationFailsWhileDriving)
   TEST_EQUAL(phone.GetCalibrationState(), CalibrationState::FailedMoving, ());
   TEST(!phone.IsCalibrated(), ());
 }
+
+UNIT_TEST(NoGps_PhoneMotion_ExternalSpeedConnectsTheSource)
+{
+  TestClock clock;
+  TestDelegate delegate;
+  MotionRecorder listener;
+  PhoneMotion phone(delegate, clock, clock, {} /* elm327Address */, listener);
+  phone.Start();
+  TEST_EQUAL(phone.GetState(), SourceState::Disconnected, ());
+
+  // The speed read by another device of the car: the source is connected while it comes.
+  phone.OnExternalSpeed(36, clock.NowMs());
+  TEST_EQUAL(phone.GetState(), SourceState::Connected, ());
+  TEST_EQUAL(listener.m_speeds, std::vector<int>{36}, ());
+  clock.Advance(1000);
+  phone.OnExternalSpeed(40, clock.NowMs() - 300);
+  TEST_EQUAL(phone.GetState(), SourceState::Connected, ());
+
+  // It has stopped coming: the car data is not there, but nothing has been disconnected.
+  clock.Advance(PhoneMotion::kSpeedStaleMs);
+  TEST_EQUAL(phone.GetState(), SourceState::NoCarData, ());
+
+  // A wrong speed is not a speed.
+  phone.OnExternalSpeed(-1, clock.NowMs());
+  TEST_EQUAL(listener.m_speeds, (std::vector<int>{36, 40}), ());
+  TEST_EQUAL(phone.GetState(), SourceState::NoCarData, ());
+  TEST(delegate.m_elm327Connects.empty(), ());
+
+  // The next start begins without it.
+  phone.Stop();
+  phone.Start();
+  TEST_EQUAL(phone.GetState(), SourceState::Disconnected, ());
+}
+
+UNIT_TEST(NoGps_PhoneMotion_FreshExternalSpeedWinsOverAdapter)
+{
+  TestClock clock;
+  TestDelegate delegate;
+  MotionRecorder listener;
+  PhoneMotion phone(delegate, clock, clock, std::string("AA:BB"), listener);
+  phone.Start();
+  TEST_EQUAL(phone.GetState(), SourceState::Connecting, ());
+  phone.OnExternalSpeed(20, clock.NowMs());
+  TEST_EQUAL(phone.GetState(), SourceState::Connected, ());
+  // Stale, the adapter tells its own state again.
+  clock.Advance(PhoneMotion::kSpeedStaleMs + 1);
+  TEST_NOT_EQUAL(phone.GetState(), SourceState::Connected, ());
+}
 }  // namespace nogps_sources_tests

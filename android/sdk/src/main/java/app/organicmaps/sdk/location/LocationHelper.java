@@ -135,30 +135,49 @@ public class LocationHelper implements BaseLocationProvider.Listener
     @Override
     public void startMotionSensors(boolean gyroscope)
     {
+      // The sensors come through NoGps.External from another device.
+      if (NoGps.External.isEnabled())
+      {
+        Logger.i(TAG, "Motion sensors are external, gyroscope = " + gyroscope);
+        return;
+      }
       mMotionSensors.start(gyroscope);
     }
 
     @Override
     public void stopMotionSensors()
     {
+      if (NoGps.External.isEnabled())
+        return;
       mMotionSensors.stop();
     }
 
     @Override
     public void elm327Connect(@NonNull String address)
     {
+      // The car speed comes through NoGps.External: the own adapter is not used. The source state shows the speed
+      // from outside while it comes, see PhoneMotion::GetState.
+      if (NoGps.External.isEnabled())
+      {
+        Logger.w(TAG, "ELM327 " + address + " is not connected: the car speed is external");
+        return;
+      }
       mElm327.connect(address);
     }
 
     @Override
     public void elm327Write(@NonNull byte[] data)
     {
+      if (NoGps.External.isEnabled())
+        return;
       mElm327.write(data);
     }
 
     @Override
     public void elm327Close()
     {
+      if (NoGps.External.isEnabled())
+        return;
       mElm327.close();
     }
 
@@ -636,6 +655,9 @@ public class LocationHelper implements BaseLocationProvider.Listener
       start();
       return;
     }
+    // No system location to restart: the positions come through NoGps.External.
+    if (NoGps.External.isEnabled())
+      return;
 
     final long newInterval = calcLocationUpdatesInterval();
     if (newInterval == mInterval)
@@ -656,6 +678,11 @@ public class LocationHelper implements BaseLocationProvider.Listener
   @RequiresPermission(anyOf = {ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION})
   public void start()
   {
+    if (NoGps.External.isEnabled())
+    {
+      startExternal();
+      return;
+    }
     if (isActive())
     {
       Logger.d(TAG, "Already started");
@@ -685,6 +712,25 @@ public class LocationHelper implements BaseLocationProvider.Listener
   }
 
   /**
+   * Starts the navigation without GPS on the sensors of another device, see {@link NoGps.External}: no system
+   * location, no compass, no motion sensors of this device. Needs no location permission.
+   */
+  @UiThread
+  public void startExternal()
+  {
+    if (!NoGps.External.isEnabled())
+      throw new IllegalStateException("NoGps.External.setEnabled(true) must be called first");
+    if (isActive())
+    {
+      Logger.d(TAG, "Already started");
+      return;
+    }
+    Logger.i(TAG, "NonGPS Maps " + NoGps.getFullVersion() + ", external sensors");
+    mActive = true;
+    NoGps.nativeStart();
+  }
+
+  /**
    * Stops the polling location updates.
    */
   public void stop()
@@ -692,6 +738,17 @@ public class LocationHelper implements BaseLocationProvider.Listener
     if (!isActive())
     {
       Logger.d(TAG, "Already stopped");
+      return;
+    }
+
+    if (NoGps.External.isEnabled())
+    {
+      Logger.i(TAG, "External sensors");
+      if (mSavedLocation != null && mSavedLocation != mStartLocation)
+        mSavedStartSource.save(mSavedLocation, System.currentTimeMillis(), true /* force */);
+      NoGps.nativeStop();
+      mHandler.removeCallbacks(mLocationTimeoutRunnable);
+      mActive = false;
       return;
     }
 
@@ -723,7 +780,8 @@ public class LocationHelper implements BaseLocationProvider.Listener
    */
   public void pauseSystemLocation()
   {
-    if (!isActive() || mSystemLocationPaused)
+    // With the external sensors the system location is not started at all.
+    if (!isActive() || mSystemLocationPaused || NoGps.External.isEnabled())
       return;
     Logger.i(TAG);
     mLocationProvider.stop();

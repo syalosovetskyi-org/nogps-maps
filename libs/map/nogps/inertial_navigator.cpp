@@ -1098,6 +1098,14 @@ void InertialNavigator::OnAccel(int64_t timestampNs, Vec3 const & accel)
     LOG(LINFO, ("ACC", *line));
 }
 
+void InertialNavigator::OnExternalSpeed(int speedKmh, int64_t timeMs)
+{
+  // Stopped, or driven by a source of its own (a recorded trip): the speed has nowhere to go. Not logged, it comes
+  // every second; the status shows the source state, so a speed that is lost is seen there.
+  if (m_phone)
+    m_phone->OnExternalSpeed(speedKmh, timeMs);
+}
+
 void InertialNavigator::OnElm327Connected()
 {
   if (m_phone && m_phone->GetElm327())
