@@ -33,19 +33,30 @@ void PhoneMotion::Stop()
   m_elm327.reset();
   m_speedKmh = -1;
   m_externalSpeedTimeMs.reset();
+  m_accelSum = {};
+  m_accelCount = 0;
+  if (!m_bias)
+    m_up.reset();
   m_lastGyroTimestampNs = 0;
+}
+
+bool PhoneMotion::HasFreshExternalSpeed() const
+{
+  return m_externalSpeedTimeMs && m_clock.NowMs() - *m_externalSpeedTimeMs < kSpeedStaleMs;
+}
+
+bool PhoneMotion::HasRotation() const
+{
+  return m_up && (m_bias || HasFreshExternalSpeed());
 }
 
 SourceState PhoneMotion::GetState() const
 {
   // The speed from outside is the source while it is fresh, even if an adapter is chosen too.
-  if (m_externalSpeedTimeMs)
-  {
-    if (m_clock.NowMs() - *m_externalSpeedTimeMs < kSpeedStaleMs)
-      return SourceState::Connected;
-    if (!m_elm327)
-      return SourceState::NoCarData;
-  }
+  if (HasFreshExternalSpeed())
+    return SourceState::Connected;
+  if (m_externalSpeedTimeMs && !m_elm327)
+    return SourceState::NoCarData;
   return m_elm327 ? m_elm327->GetState() : SourceState::Disconnected;
 }
 
@@ -84,6 +95,22 @@ void PhoneMotion::OnSpeed(int speedKmh, int64_t timeMs)
 void PhoneMotion::OnAccel(Vec3 const & accel)
 {
   m_accel = accel;
+  if (m_bias || !HasFreshExternalSpeed())
+    return;
+
+  // The head unit may start while driving. Estimate up from about a second of acceleration including gravity.
+  // Use the phone's gyroscope as supplied until a stop: zeroing it in motion would subtract a real turn.
+  int constexpr kSamples = 50;
+  for (size_t i = 0; i < accel.size(); ++i)
+    m_accelSum[i] += accel[i];
+  if (++m_accelCount < kSamples)
+    return;
+  auto const [x, y, z] = m_accelSum;
+  double const norm = std::sqrt(x * x + y * y + z * z);
+  if (norm >= 8 * kSamples && norm <= 12 * kSamples)
+    m_up = Vec3{x / norm, y / norm, z / norm};
+  m_accelSum = {};
+  m_accelCount = 0;
 }
 
 void PhoneMotion::OnGyro(int64_t timestampNs, Vec3 const & gyro)
@@ -94,7 +121,7 @@ void PhoneMotion::OnGyro(int64_t timestampNs, Vec3 const & gyro)
     return;
 
   UpdateCalibration(gyro);
-  double const yawDeltaDeg = IsCalibrated() ? GyroCalibrator::YawRateDeg(gyro, *m_bias, *m_up) * dt : 0;
+  double const yawDeltaDeg = HasRotation() ? GyroCalibrator::YawRateDeg(gyro, m_bias.value_or(Vec3{}), *m_up) * dt : 0;
   m_listener.OnMotion(yawDeltaDeg, dt, timestampNs);
 }
 

@@ -34,10 +34,8 @@ class Roads;
 class Scheduler;
 class Storage;
 
-/// Inertial navigation: the car speed and turns come from a MotionSource, the phone fixed on the dashboard with
-/// an ELM327 OBD-II adapter.
-/// It needs a reference position and heading (from GPS while it was trusted, manual marks or the user) and
-/// a calibrated gyroscope.
+/// Inertial navigation needs a reference position and heading (from trusted GPS or a mark) and
+/// a MotionSource that reports the car speed and turns.
 class InertialNavigator : private MotionSource::Listener
 {
 public:
@@ -363,9 +361,9 @@ public:
   /// \param bearingDeg direction of the road in the direction of the movement.
   /// \param keepHeading the heading stays the gyroscope's, the snapping pulls it to the road as on any road.
   void SetRoadPosition(ms::LatLon const & position, double bearingDeg, bool keepHeading = false);
-  /// The user has marked the car on a road, the mark looks along it. A car turning at that moment is turning
+  /// The car is marked on a road, the mark looks along it. A car turning at that moment is turning
   /// into the marked road: the rest of its turn is not a turn away from that road.
-  void SetMarkOnRoad(ms::LatLon const & position, double bearingDeg);
+  void SetMarkOnRoad(ms::LatLon const & position, double bearingDeg, bool byUser = true);
   /// The user has corrected the lag of the calculated position along the road.
   /// \param appliedM the distance the position was moved by, negative if it was moved back.
   void OnPositionCorrected(ms::LatLon const & position, double bearingDeg, double appliedM);
@@ -398,6 +396,9 @@ public:
   void OnElm327Closed(std::string const & reason);
 
   bool IsReady() const;
+  bool HasRotation() const;
+  /// A provisional estimate can bridge a GPS outage, but cannot veto good GPS.
+  bool CanCheckGps() const { return IsReady() && m_source->IsCalibrated(); }
   bool HasPosition() const { return m_deadReckoning.HasPosition(); }
   std::optional<Fix> GetLocation() const;
   /// \returns the car direction, clockwise from the north.
@@ -643,6 +644,8 @@ private:
   PhoneMotion * m_phone = nullptr;
   SourceFactory m_sourceFactory;
   bool m_started = false;
+  // A coarse fix snapped to a road can point either way. Only GPS or the user can start us before calibration.
+  bool m_hasDrivingDirection = false;
 
   int64_t m_lastSnapMs = 0;
   bool m_onRoad = false;

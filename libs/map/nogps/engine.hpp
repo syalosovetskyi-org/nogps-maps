@@ -233,7 +233,7 @@ public:
   void SetManualMode(bool enabled);
   /// Puts the car on the road at the position, e.g. tapped on the map. Works only in the manual mode.
   /// \returns false if there is no road at the position: the car is always on a road.
-  bool SetManualLocation(ms::LatLon const & position);
+  bool SetManualLocation(ms::LatLon const & position, bool byUser = true);
   /// The next tap on the map shows where the car is, see PlaceMarkByTap(): the user has pressed the button for it.
   void SetMarkByTap(bool armed);
   bool IsMarkByTap() const { return m_markByTap; }
@@ -302,7 +302,7 @@ private:
                                           std::optional<Fix> const & turnedFrom);
   /// The road the car is put on by a mark at the position, nothing if there is none.
   std::optional<RoadPoint> FindMarkRoad(ms::LatLon const & position);
-  void PutMark(ms::LatLon const & position, RoadPoint const & road);
+  void PutMark(ms::LatLon const & position, RoadPoint const & road, bool byUser);
   void EnterManualModeByItself(std::string const & reason);
   void CheckGpsLost();
   void CheckMotionSourceStopped();
