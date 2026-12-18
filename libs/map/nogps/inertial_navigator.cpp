@@ -111,6 +111,7 @@ void InertialNavigator::OnGpsPosition(Fix const & gps)
   m_steadyRoad.reset();
   if (HasGoodBearing(gps))
   {
+    m_hasDrivingDirection = true;
     CheckTurnSign(gps);
     SetHeading(*gps.m_bearingDeg, HeadingSource::Gps);
   }
@@ -164,8 +165,10 @@ void InertialNavigator::SetRoadPosition(ms::LatLon const & position, double bear
   StartRoughStretch(0);
 }
 
-void InertialNavigator::SetMarkOnRoad(ms::LatLon const & position, double bearingDeg)
+void InertialNavigator::SetMarkOnRoad(ms::LatLon const & position, double bearingDeg, bool byUser)
 {
+  if (byUser)
+    m_hasDrivingDirection = true;
   // The rest of the turn the car is making: from where it looks to along the road, the way it was turning.
   std::optional<double> restOfTurn;
   if (m_turning && m_deadReckoning.HasHeading())
@@ -419,9 +422,14 @@ std::optional<double> InertialNavigator::GetHeading() const
   return m_deadReckoning.GetHeading();
 }
 
+bool InertialNavigator::HasRotation() const
+{
+  return m_source && (m_source->IsCalibrated() || (m_hasDrivingDirection && m_phone && m_phone->HasRotation()));
+}
+
 bool InertialNavigator::IsReady() const
 {
-  return m_started && m_source->IsCalibrated() && IsSpeedFresh() && m_deadReckoning.IsReady();
+  return m_started && HasRotation() && IsSpeedFresh() && m_deadReckoning.IsReady();
 }
 
 std::optional<Fix> InertialNavigator::GetLocation() const
@@ -1206,8 +1214,8 @@ void InertialNavigator::OnMotion(double yawDeltaDeg, double dtSec, int64_t times
   int64_t const now = m_clock.NowMs();
   // A standing car can't turn, so the remaining gyroscope drift doesn't rotate the heading at stops. The car
   // reports 0 km/h standing, and 1 km/h, which is below kMovingSpeedMps, while it turns crawling in a jam.
-  bool const calibrated = m_source && m_source->IsCalibrated() && speedFresh;
-  bool const rotates = calibrated && m_deadReckoning.GetSpeed() > 0;
+  bool const hasRotation = HasRotation();
+  bool const rotates = hasRotation && speedFresh && m_deadReckoning.GetSpeed() > 0;
   double rotatedDeg = 0;
   if (rotates)
   {
@@ -1224,7 +1232,7 @@ void InertialNavigator::OnMotion(double yawDeltaDeg, double dtSec, int64_t times
     }
     rotatedDeg += Rotate(yawDeltaDeg, dtSec, timestampNs, trackTurn);
   }
-  else if (calibrated || (m_unheardStand && m_source && m_source->IsCalibrated()))
+  else if (hasRotation && (speedFresh || m_unheardStand))
   {
     m_standRotation.emplace_back(now, yawDeltaDeg);
     int64_t const keepMs = static_cast<int64_t>(m_speedLag.Get() * 1000) + kStandMarginMs +

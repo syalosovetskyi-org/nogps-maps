@@ -426,7 +426,7 @@ bool Engine::ContradictsInertial(Fix const & gps) const
 {
   // GPS jumping away from the inertial position that has followed it is spoofed or broken: a car can't do that. It
   // is noticed at once, long before the spoofing detector notices it.
-  if (!m_inertial || !m_inertial->IsReady() || MsSince(m_lastTrustedGpsMs) > kGpsFreshMs)
+  if (!m_inertial || !m_inertial->CanCheckGps() || MsSince(m_lastTrustedGpsMs) > kGpsFreshMs)
     return false;
   auto const inertial = m_inertial->GetLocation();
   return inertial && Distance(inertial->m_position, gps.m_position) > kMaxGpsInertialDiffM + gps.m_accuracyM;
@@ -435,7 +435,7 @@ bool Engine::ContradictsInertial(Fix const & gps) const
 bool Engine::IsOffRoadWhileDriving(Fix const & gps)
 {
   // A car is always on a road, GPS away from the roads while the car drives is led away by a spoofer.
-  if (!m_map.IsNavigating() && (!m_inertial || !m_inertial->IsReady()))
+  if (!m_map.IsNavigating() && (!m_inertial || !m_inertial->CanCheckGps()))
     return false;
   // A slow car may be in a yard or a parking lot that is not on the map.
   if (!gps.m_speedMps || *gps.m_speedMps < kOffRoadMinSpeedMps)
@@ -463,7 +463,8 @@ void Engine::EnterManualModeByItself(std::string const & reason)
   // The car is where it was shown until the user moves it: on the road there, or where GPS has left it if
   // there is no road. The inertial navigation has moved the car on since, it continues from there.
   bool const inertialReady = m_inertial && m_inertial->IsReady();
-  if (last && !inertialReady && !SetManualLocation(last->m_position) && SourceOf(*last) == PositionSource::Gps)
+  if (last && !inertialReady && !SetManualLocation(last->m_position, false /* byUser */) &&
+      SourceOf(*last) == PositionSource::Gps)
   {
     Fix location = *last;
     location.m_provider = Provider::Manual;
@@ -523,9 +524,9 @@ void Engine::CheckMotionSourceStopped()
 
 void Engine::CheckNotCalibrated()
 {
-  // The car speed comes, but the gyroscope is not calibrated: the position set by the user stands still while the car drives, and the user would not know why.
+  // Warn when missing calibration stops the mark. External sensors can follow turns before the first stop.
   bool driving = false;
-  if (m_inertial && IsInertialNavigationEnabled() && m_manualMode &&
+  if (m_inertial && IsInertialNavigationEnabled() && m_manualMode && !m_inertial->HasRotation() &&
       m_inertial->GetSourceState() == SourceState::Connected && m_inertial->GetSpeedKmh() >= kNotCalibratedSpeedKmh)
   {
     auto const calibration = m_inertial->GetCalibrationState();
@@ -1052,14 +1053,14 @@ void Engine::SetManualMode(bool enabled)
   Notify(Event::ManualModeChanged);
 }
 
-bool Engine::SetManualLocation(ms::LatLon const & position)
+bool Engine::SetManualLocation(ms::LatLon const & position, bool byUser)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   CHECK(m_manualMode, ("Manual mode is off"));
   auto const road = FindMarkRoad(position);
   if (!road)
     return false;
-  PutMark(position, *road);
+  PutMark(position, *road, byUser);
   return true;
 }
 
@@ -1082,7 +1083,7 @@ bool Engine::PlaceMarkByTap(ms::LatLon const & position)
   }
   // GPS may work: the mark tells that it is wrong, as the manual mode turned on by the user did.
   SetManualMode(true);
-  PutMark(position, *road);
+  PutMark(position, *road, true /* byUser */);
   m_markByTap = false;
   return true;
 }
@@ -1110,7 +1111,7 @@ std::optional<RoadPoint> Engine::FindMarkRoad(ms::LatLon const & position)
   return road;
 }
 
-void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road)
+void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road, bool byUser)
 {
   Fix location;
   location.m_provider = Provider::Manual;
@@ -1131,7 +1132,7 @@ void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road)
   // The mark looks along the road whatever the gyroscope has counted. A heading kept 18 degrees aside of the road
   // has drawn the car across it on October 10, and no tap could put it right.
   if (m_inertial)
-    m_inertial->SetMarkOnRoad(road.m_point, road.m_bearingDeg);
+    m_inertial->SetMarkOnRoad(road.m_point, road.m_bearingDeg, byUser);
   ApplyManualLocation();
 }
 

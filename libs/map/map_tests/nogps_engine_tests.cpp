@@ -197,6 +197,91 @@ UNIT_TEST(NoGps_Engine_StartsTheSource)
   TEST(!env.m_delegate.m_sensorsStarted, ());
 }
 
+// A tilted phone sends the head unit accelerometer and gyroscope samples at 50 Hz and OBD speed at 1 Hz.
+void DriveExternal(NewUser & user, int seconds, int speedKmh)
+{
+  auto & clock = user.m_clock;
+  for (int t = 0; t < seconds * 1000; t += 20)
+  {
+    if (t % 1000 == 0)
+      user.m_engine.OnExternalSpeed(speedKmh, clock.NowMs() - 350);
+    clock.Advance(20);
+    auto const ns = clock.NowMs() * 1'000'000;
+    user.m_engine.OnAccel(ns, -4, 0, -9);
+    user.m_engine.OnGyro(ns, 0, 0, 0);
+  }
+}
+
+UNIT_TEST(NoGps_Engine_ExternalGpsLostWhileDriving)
+{
+  // The head unit starts in a moving car. No stop to calibrate, no adapter, route or manual mark (serg/tasks#3812).
+  NewUser user;
+  user.Start();
+  auto & engine = user.m_engine;
+  auto & clock = user.m_clock;
+  engine.SetInertialNavigationEnabled(true);
+  int constexpr kSpeedKmh = 78;
+  double constexpr kSpeedMps = kSpeedKmh / 3.6;
+
+  // The first GPS positions in the recording are too coarse to tell the car's direction.
+  engine.OnFix(GpsAt(clock, 60 - 10 * kSpeedMps, 0, 90, kSpeedMps, 71));
+  for (int i = 0; i < 10; ++i)
+  {
+    DriveExternal(user, 1, kSpeedKmh);
+    engine.OnFix(GpsAt(clock, 60 + (i - 9) * kSpeedMps, 0, 90, kSpeedMps));
+  }
+  TEST(!user.m_delegate.HasEvent(Event::GpsLost), ());
+  TEST_EQUAL(user.m_delegate.m_positions.back().m_provider, Provider::Gps, ());
+  auto const lastGps = user.m_delegate.m_positions.back().m_position;
+  DriveExternal(user, 12, kSpeedKmh);
+
+  auto const status = engine.GetStatus();
+  TEST(status.m_inertialStarted, ());
+  TEST_EQUAL(status.m_sourceState, SourceState::Connected, ());
+  TEST_EQUAL(status.m_speedKmh, kSpeedKmh, ());
+  TEST(user.m_delegate.HasEvent(Event::GpsLost), ());
+  auto const & last = user.m_delegate.m_positions.back();
+  double const drivenM = East(last.m_position) - East(lastGps);
+  TEST_ALMOST_EQUAL_ABS(drivenM, 12 * kSpeedMps, 10.0, (status.m_source, status.m_calibration));
+  TEST_EQUAL(last.m_provider, Provider::Inertial, ());
+  TEST_EQUAL(status.m_source, PositionSource::Inertial, ());
+  TEST_EQUAL(status.m_calibration, CalibrationState::None, ());
+  TEST(!user.m_delegate.HasEvent(Event::NotCalibrated), ());
+}
+
+UNIT_TEST(NoGps_Engine_ExternalNeedsGpsBearingOrUserMark)
+{
+  NewUser user;
+  user.Start();
+  auto & engine = user.m_engine;
+  auto & clock = user.m_clock;
+  engine.SetInertialNavigationEnabled(true);
+  engine.OnFix(GpsAt(clock, 60, 0));
+  // Even the automatic mark after the GPS timeout cannot tell which way the car goes.
+  DriveExternal(user, 20, 36);
+  TEST_EQUAL(engine.GetStatus().m_source, PositionSource::Manual, ());
+  TestAlmostEqualAbs(East(user.m_delegate.m_positions.back().m_position), 60, 0.1);
+  TEST(engine.PlaceMarkByTap(At(150, 3)), ());
+  DriveExternal(user, 5, 36);
+  TEST_EQUAL(engine.GetStatus().m_source, PositionSource::Inertial, ());
+  TestAlmostEqualAbs(East(user.m_delegate.m_positions.back().m_position), 200, 3);
+}
+
+UNIT_TEST(NoGps_Engine_ExternalUncalibratedDoesNotRejectGps)
+{
+  NewUser user;
+  user.Start();
+  user.m_engine.SetInertialNavigationEnabled(true);
+  // Outside the downloaded roads, a provisional heading must not make the core reject good GPS.
+  for (int i = 0; i < 10; ++i)
+  {
+    DriveExternal(user, 1, 36);
+    user.m_engine.OnFix(GpsAt(user.m_clock, 600 + 10 * i, 0, 90, 10));
+  }
+  TEST(!user.m_delegate.HasEvent(Event::GpsLost), ());
+  TEST_EQUAL(user.m_delegate.m_positions.back().m_provider, Provider::Gps, ());
+}
+
 // The sensors and the car speed come from another device (serg/tasks#3416, NoGps.External on Android): the phone
 // source of the core takes them, its own sensors and adapter are not used. A synthetic trip: the car stands while
 // the gyroscope is calibrated, is marked on the street and drives east 5 s at 36 km/h.

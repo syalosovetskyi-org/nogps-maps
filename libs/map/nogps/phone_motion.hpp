@@ -42,6 +42,9 @@ public:
   void Calibrate() override;
   std::string GetDeviceName() const override { return {}; }
 
+  /// External sensors can report turns before the first stop to measure the gyroscope bias.
+  bool HasRotation() const;
+
   /// \param gyro the rotation rate in the phone axes, rad/s, counter-clockwise positive (as Android reports).
   void OnGyro(int64_t timestampNs, Vec3 const & gyro);
   /// \param accel the acceleration in the phone axes, m/s², the reaction to gravity points up.
@@ -59,6 +62,7 @@ private:
   void OnSpeed(int speedKmh, int64_t timeMs) override;
 
   bool IsCarMoving(int64_t nowMs) const;
+  bool HasFreshExternalSpeed() const;
   void UpdateCalibration(Vec3 const & gyro);
   void ApplyAutoCalibration(int64_t stoppedMs);
 
@@ -80,6 +84,8 @@ private:
   std::optional<Vec3> m_up;
 
   std::optional<Vec3> m_accel;
+  Vec3 m_accelSum{};
+  int m_accelCount = 0;
   int64_t m_lastGyroTimestampNs = 0;
 
   int m_speedKmh = -1;

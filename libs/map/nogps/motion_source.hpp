@@ -41,7 +41,7 @@ public:
     /// \param timeMs monotonic time the speed was measured at.
     virtual void OnSpeed(int speedKmh, int64_t timeMs) = 0;
 
-    /// \param yawDeltaDeg the clockwise rotation of the car during |dtSec|, 0 while the source is not calibrated.
+    /// \param yawDeltaDeg the clockwise rotation of the car during |dtSec|, 0 while the rotation is unknown.
     /// \param timestampNs monotonic time of the end of the interval.
     virtual void OnMotion(double yawDeltaDeg, double dtSec, int64_t timestampNs) = 0;
 
@@ -57,8 +57,7 @@ public:
 
   virtual SourceState GetState() const = 0;
 
-  /// \returns true if the rotation of the car is known: the gyroscope is zeroed and its position in the car is
-  /// known.
+  /// \returns true if the gyroscope is zeroed and its position in the car is known.
   virtual bool IsCalibrated() const = 0;
   virtual CalibrationState GetCalibrationState() = 0;
   virtual int GetCalibrationProgressPercent() const = 0;
