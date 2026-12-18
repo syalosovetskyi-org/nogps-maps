@@ -45828,6 +45828,234 @@ en = %.1f km
 ru = %.1f км
 uk = %.1f км
 
+[nogps_device]
+tags = android-app
+en = This device + ELM327
+ru = Это устройство + ELM327
+uk = Цей пристрій + ELM327
+
+[nogps_no_gyro_short]
+tags = android-app
+en = No gyroscope
+ru = Нет гироскопа
+uk = Немає гіроскопа
+
+[nogps_remove_adapter]
+tags = android-app
+en = Disconnect and forget this adapter
+ru = Отключить и забыть этот адаптер
+uk = Відключити й забути цей адаптер
+
+[nogps_setup]
+tags = android-app
+en = Set up navigation without GPS
+ru = Настройка навигации без GPS
+uk = Налаштування навігації без GPS
+
+[nogps_access]
+tags = android-app
+en = 1. Access · Bluetooth %1$@ · Location %2$@ · Notifications %3$@ · Background %4$@\nTap to review permissions and battery restrictions
+ru = 1. Доступ · Bluetooth %1$@ · Геолокация %2$@ · Уведомления %3$@ · Фон %4$@\nНажмите, чтобы проверить разрешения и ограничения батареи
+uk = 1. Доступ · Bluetooth %1$@ · Геолокація %2$@ · Сповіщення %3$@ · Фон %4$@\nНатисніть, щоб перевірити дозволи й обмеження батареї
+
+[nogps_step_ok]
+tags = android-app
+en = ✓
+ru = ✓
+uk = ✓
+
+[nogps_step_check]
+tags = android-app
+en = check
+ru = проверить
+uk = перевірити
+
+[nogps_bluetooth]
+tags = android-app
+en = Allow Bluetooth and pair devices
+ru = Разрешить Bluetooth и связать устройства
+uk = Дозволити Bluetooth і створити пару
+
+[nogps_notifications]
+tags = android-app
+en = Allow background notifications
+ru = Разрешить фоновые уведомления
+uk = Дозволити фонові сповіщення
+
+[nogps_app_settings]
+tags = android-app
+en = App permissions and background battery use
+ru = Разрешения и работа в фоне в настройках батареи
+uk = Дозволи й робота у фоні в налаштуваннях батареї
+
+[nogps_settings_failed]
+tags = android-app
+en = Open system settings manually
+ru = Откройте настройки системы вручную
+uk = Відкрийте налаштування системи вручну
+
+[nogps_pair]
+tags = android-app
+en = 2. %1$@ · %2$@\nTap to change the source
+ru = 2. %1$@ · %2$@\nНажмите для выбора источника
+uk = 2. %1$@ · %2$@\nНатисніть, щоб вибрати джерело
+
+[nogps_roles]
+tags = android-app
+en = NonGPS sensor source
+ru = Источник датчиков NonGPS
+uk = Джерело датчиків NonGPS
+
+[nogps_role_local]
+tags = android-app
+en = This device + ELM327 (forget peer)
+ru = Это устройство + ELM327 (забыть пару)
+uk = Цей пристрій + ELM327 (забути пару)
+
+[nogps_role_send]
+tags = android-app
+en = Send sensors and location to NonGPS
+ru = Передавать датчики и позицию в NonGPS
+uk = Передавати дані датчиків і позицію в NonGPS
+
+[nogps_role_receive]
+tags = android-app
+en = Receive sensors and OBD from NonGPS
+ru = Получать датчики и OBD от NonGPS
+uk = Отримувати дані датчиків і OBD від NonGPS
+
+[nogps_role_mixed]
+tags = android-app
+en = Receive sensors, use local ELM327
+ru = Получать датчики, использовать свой ELM327
+uk = Отримувати дані датчиків, використовувати свій ELM327
+
+[nogps_peer]
+tags = android-app
+en = Select the other NonGPS device
+ru = Выберите второе устройство с NonGPS
+uk = Виберіть інший пристрій із NonGPS
+
+[nogps_code_show]
+tags = android-app
+en = Enter %1$@ on the receiver. Confirm to share motion, OBD and location with the selected device.
+ru = Введите %1$@ на приёмнике. Подтвердите передачу движения, OBD и позиции выбранному устройству.
+uk = Введіть %1$@ на приймачі. Підтвердьте передавання даних руху, OBD і позиції вибраному пристрою.
+
+[nogps_code_enter]
+tags = android-app
+en = Enter the 8 digits shown on the sending phone
+ru = Введите 8 цифр с экрана телефона-источника
+uk = Введіть 8 цифр з екрана телефона-джерела
+
+[nogps_pair_first]
+tags = android-app
+en = Turn on Bluetooth and pair the devices in Android settings first
+ru = Включите Bluetooth и сначала свяжите устройства в настройках Android
+uk = Увімкніть Bluetooth і спочатку створіть пару в налаштуваннях Android
+
+[nogps_suggest]
+tags = android-app
+en = %1$@ · possible OBD
+ru = %1$@ · возможно, OBD
+uk = %1$@ · можливо, OBD
+
+[nogps_link_local]
+tags = android-app
+en = Local sensors
+ru = Свои датчики
+uk = Власні датчики
+
+[nogps_link_ipc]
+tags = android-app
+en = External app
+ru = Внешнее приложение
+uk = Зовнішній застосунок
+
+[nogps_link_off]
+tags = android-app
+en = Enable inertial navigation
+ru = Включите инерциальную навигацию
+uk = Увімкніть інерціальну навігацію
+
+[nogps_link_wait]
+tags = android-app
+en = Waiting for NonGPS
+ru = Ожидание NonGPS
+uk = Очікування NonGPS
+
+[nogps_link_retry]
+tags = android-app
+en = No link. Check Bluetooth and pair again
+ru = Нет связи. Проверьте Bluetooth и повторите сопряжение
+uk = Немає зв’язку. Перевірте Bluetooth і повторіть сполучення
+
+[nogps_link_no_imu]
+tags = android-app
+en = NonGPS connected, no motion data
+ru = NonGPS на связи, нет данных движения
+uk = Є зв’язок із NonGPS, немає даних руху
+
+[nogps_link_sending]
+tags = android-app
+en = Sending to NonGPS
+ru = Передача в NonGPS
+uk = Передавання в NonGPS
+
+[nogps_link_receiving]
+tags = android-app
+en = Receiving from NonGPS
+ru = Приём от NonGPS
+uk = Приймання від NonGPS
+
+[nogps_no_imu]
+tags = android-app
+en = No gyro data
+ru = Нет данных гироскопа
+uk = Немає даних гіроскопа
+
+[nogps_motion_off]
+tags = android-app
+en = Gyroscope detected. Enable navigation to test it.
+ru = Гироскоп есть. Включите навигацию для проверки.
+uk = Гіроскоп є. Увімкніть навігацію для перевірки.
+
+[nogps_motion_wait]
+tags = android-app
+en = Waiting for gyro and accelerometer. Check sensor access or connect another phone.
+ru = Ждём гироскоп и акселерометр. Проверьте доступ к датчикам или подключите другой телефон.
+uk = Очікуємо на гіроскоп і акселерометр. Перевірте доступ до датчиків або підключіть інший телефон.
+
+[nogps_motion_ok]
+tags = android-app
+en = Gyroscope and accelerometer are sending data
+ru = Гироскоп и акселерометр передают данные
+uk = Гіроскоп і акселерометр передають дані
+
+[nogps_remote_obd]
+tags = android-app
+en = Paired NonGPS
+ru = Парный NonGPS
+uk = Сполучений NonGPS
+
+[nogps_calibrate_error]
+tags = android-app
+en = Calibration could not start. Check the sensors and retry.
+ru = Не удалось начать калибровку. Проверьте датчики и повторите.
+uk = Не вдалося почати калібрування. Перевірте датчики та повторіть.
+
+[nogps_start]
+tags = android-app
+en = 5. Position · %1$@. Network gives an estimate. Without GPS, tap here and mark the car on a downloaded road.
+ru = 5. Позиция · %1$@. Сеть даёт ориентир. Без GPS нажмите здесь и укажите машину на дороге загруженной карты.
+uk = 5. Позиція · %1$@. Мережа дає орієнтир. Без GPS натисніть тут і вкажіть авто на дорозі завантаженої мапи.
+
+[nogps_overlay]
+tags = android-app
+en = %1$@ · %2$@\n%3$@
+ru = %1$@ · %2$@\n%3$@
+uk = %1$@ · %2$@\n%3$@
+
 [nogps_sensors_title]
 tags = android-app
 en = Inertial navigation
@@ -45836,16 +46064,16 @@ uk = Інерціальна навігація
 
 [nogps_sensors_hint]
 tags = android-app
-en = Fix the phone so it doesn't move. Zero the gyroscope while the car stands still.
-ru = Закрепите телефон неподвижно. Обнуляйте гироскоп, когда машина стоит.
-uk = Закріпіть телефон нерухомо. Обнуляйте гіроскоп, коли машина стоїть.
+en = 3. Choose a paired ELM327 (Bluetooth Classic SPP) where the adapter is connected.\n4. Secure the phone and stay still for a few seconds during calibration.
+ru = 3. Выберите сопряжённый ELM327 (Bluetooth Classic SPP) на устройстве с адаптером.\n4. Закрепите телефон. Во время калибровки стойте неподвижно несколько секунд.
+uk = 3. Виберіть сполучений ELM327 (Bluetooth Classic SPP) на пристрої з адаптером.\n4. Закріпіть телефон. Під час калібрування не рухайтеся кілька секунд.
 
 [nogps_no_gyroscope]
 comment = The sheet of the inertial navigation on a phone without a gyroscope
 tags = android-app
-en = No gyroscope: there is nothing to take the heading from, only the manual mode is available
-ru = Гироскопа нет: курс неоткуда брать, доступен только ручной режим
-uk = Гіроскопа немає: курс нема звідки брати, доступний лише ручний режим
+en = No gyroscope. Connect a phone with NonGPS or use manual marks.
+ru = Нет гироскопа. Подключите телефон с NonGPS или ставьте метки вручную.
+uk = Немає гіроскопа. Підключіть телефон із NonGPS або ставте мітки вручну.
 
 [nogps_sensors_adapter]
 tags = android-app
@@ -45879,15 +46107,15 @@ uk = підключення…
 
 [nogps_elm_no_adapter]
 tags = android-app
-en = OBD doesn't answer
-ru = OBD не отвечает
-uk = OBD не відповідає
+en = no OBD response. Check power and Bluetooth
+ru = OBD не отвечает. Проверьте питание и Bluetooth
+uk = OBD не відповідає. Перевірте живлення та Bluetooth
 
 [nogps_elm_no_car]
 tags = android-app
-en = the car doesn't answer
-ru = машина не отвечает
-uk = машина не відповідає
+en = no speed (010D). Check ignition and vehicle support
+ru = нет скорости (010D). Проверьте зажигание и поддержку запроса автомобилем
+uk = немає швидкості (010D). Перевірте запалювання й підтримку запиту автомобілем
 
 [nogps_elm_connected]
 tags = android-app
@@ -45921,33 +46149,33 @@ uk = Гіроскоп: %@
 
 [nogps_gyro_none]
 tags = android-app
-en = not zeroed
-ru = не обнулён
-uk = не обнулено
+en = not calibrated
+ru = не откалиброван
+uk = не відкалібровано
 
 [nogps_gyro_calibrating]
 tags = android-app
-en = zeroing… %d%%
-ru = обнуление… %d%%
-uk = обнулення… %d%%
+en = calibrating… %d%%
+ru = калибровка… %d%%
+uk = калібрування… %d%%
 
 [nogps_gyro_done]
 tags = android-app
-en = zeroed
-ru = обнулён
-uk = обнулено
+en = calibrated
+ru = откалиброван
+uk = відкалібровано
 
 [nogps_gyro_failed]
 tags = android-app
-en = failed, the phone or the car moved
-ru = не вышло, телефон или машина двигались
-uk = не вийшло, телефон або машина рухалися
+en = motion detected. Stop and retry
+ru = обнаружено движение. Остановитесь и повторите
+uk = виявлено рух. Зупиніться та повторіть
 
 [nogps_sensors_calibrate]
 tags = android-app
-en = Zero
-ru = Обнулить
-uk = Обнулити
+en = Calibrate gyroscope
+ru = Откалибровать гироскоп
+uk = Відкалібрувати гіроскоп
 
 [nogps_sensors_ready]
 tags = android-app
@@ -45969,9 +46197,9 @@ uk = немає швидкості
 
 [nogps_missing_gyro]
 tags = android-app
-en = zero the gyroscope
-ru = обнулите гироскоп
-uk = обнуліть гіроскоп
+en = calibrate gyroscope
+ru = откалибруйте гироскоп
+uk = відкалібруйте гіроскоп
 
 [nogps_missing_position]
 tags = android-app
@@ -46130,9 +46358,9 @@ uk = Немає швидкості від OBD-адаптера, машина н�
 [nogps_gyro_stopped]
 comment = Warning shown while driving without GPS: the gyroscope of the phone is not zeroed
 tags = android-app
-en = The gyroscope is not zeroed, the car stands still on the map. Stop and zero it
-ru = Гироскоп не обнулён, машина на карте стоит. Остановитесь и обнулите его
-uk = Гіроскоп не обнулено, машина на мапі стоїть. Зупиніться й обнуліть його
+en = The car is stationary on the map. Stop and check gyroscope data and calibration.
+ru = Машина на карте стоит. Остановитесь и проверьте данные и калибровку гироскопа.
+uk = Машина на мапі стоїть. Зупиніться й перевірте дані та калібрування гіроскопа.
 
 [nogps_clear_speed]
 tags = android-app
@@ -46216,11 +46444,11 @@ ru = Навигация без GPS
 uk = Навігація без GPS
 
 [nogps_background_following]
-comment = The notification shown while the app is hidden and the car is followed by the ELM327 adapter
+comment = Notification while the app uses OBD or shares motion with the paired device in the background
 tags = android-app
-en = Following the car by the OBD adapter
-ru = Машина ведётся по OBD-адаптеру
-uk = Машина ведеться за OBD-адаптером
+en = Navigation sensors active
+ru = Датчики навигации активны
+uk = Датчики навігації активні
 
 [nogps_bar_inertial]
 comment = Source word in the bottom bar: the car is placed by the inertial navigation

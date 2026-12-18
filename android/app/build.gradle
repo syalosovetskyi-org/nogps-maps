@@ -48,6 +48,7 @@ android {
   enableKotlin = true
 
   buildFeatures {
+    aidl = true
     dataBinding = true
     buildConfig = true
     resValues = true
@@ -110,8 +111,7 @@ android {
       buildConfigField 'String', 'SUPPORT_MAIL', '"most05062014@gmail.com"'
     }
 
-    // For a car head unit (serg/tasks#2989): installs next to the web build, starts with
-    // "Phone + ELM327", the inertial navigation on and the paired OBD adapter chosen by itself.
+    // Separate installation for existing head units. The same setup is available in web.
     car {
       dimension 'default'
       applicationIdSuffix '.car'
@@ -254,7 +254,7 @@ dependencies {
   googleImplementation project(':sdk:maps:world')
   huaweiImplementation project(':sdk:maps:world')
 
-  webImplementation project(':sdk:location:gms:google')
+  // web uses the platform providers directly, including on devices without Play services.
   googleImplementation project(':sdk:location:gms:google')
   huaweiImplementation project(':sdk:location:gms:google')
   fdroidImplementation project(':sdk:location:gms:foss')

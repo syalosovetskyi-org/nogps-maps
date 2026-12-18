@@ -294,6 +294,7 @@ JNIEXPORT void Java_app_organicmaps_sdk_location_NoGps_nativeGetStatus(JNIEnv * 
   SetNoGpsField(env, out, "sourceState", static_cast<int>(status.m_sourceState));
   SetNoGpsString(env, out, "deviceName", status.m_deviceName);
   SetNoGpsField(env, out, "speedKmh", status.m_speedKmh);
+  SetNoGpsLong(env, out, "speedTimeMs", status.m_speedTimeMs);
   SetNoGpsField(env, out, "speedLimitKmh", status.m_speedLimitKmh);
   SetNoGpsDouble(env, out, "speedScale", status.m_speedScale);
   SetNoGpsField(env, out, "speedTableRanges", status.m_speedTableRanges);

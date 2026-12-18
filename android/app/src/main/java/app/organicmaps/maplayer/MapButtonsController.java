@@ -44,6 +44,7 @@ import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
 import app.organicmaps.nogps.NoGpsFlagRecorder;
 import app.organicmaps.nogps.NoGpsFlags;
+import app.organicmaps.nogps.SensorLink;
 import app.organicmaps.nogps.SensorsBottomSheet;
 import app.organicmaps.routing.RoutingPlanViewModel;
 import app.organicmaps.sdk.Framework;
@@ -216,6 +217,10 @@ public class MapButtonsController extends Fragment
     mFrame.findViewById(R.id.nav_zoom_out)
         .setOnClickListener((v) -> mMapButtonClickListener.onMapButtonClick(MapButtons.zoomOut));
     final View myPosition = mFrame.findViewById(R.id.my_position);
+    myPosition.setOnLongClickListener(v -> {
+      mMapButtonClickListener.onMapButtonClick(MapButtons.stopFollowing);
+      return true;
+    });
     mNavMyPosition =
         new MyPositionButton(myPosition, (v) -> mMapButtonClickListener.onMapButtonClick(MapButtons.myPosition));
     mCarControls = mFrame.findViewById(R.id.car_controls);
@@ -365,7 +370,12 @@ public class MapButtonsController extends Fragment
 
     if (mPositionStatus != null)
     {
-      UiUtils.showIf(status.roadLost, mPositionStatus);
+      final MwmApplication app = MwmApplication.from(context);
+      final SensorLink link = app.getSensorLink();
+      final int warning = link.motionWarning(status);
+      UiUtils.showIf(status.roadLost || status.inertialEnabled || app.getLocationHelper().isHeadUnit(), mPositionStatus);
+      mPositionStatus.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(
+          context, status.roadLost || warning != 0 ? R.color.nogps_status_none : R.color.nogps_overlay)));
       if (status.roadLost)
       {
         final String text = getString(R.string.nogps_status_road_lost);
@@ -374,6 +384,14 @@ public class MapButtonsController extends Fragment
         withHint.setSpan(new RelativeSizeSpan(0.8f), text.length() + 1, withHint.length(),
                          Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         mPositionStatus.setText(withHint);
+      }
+      else
+      {
+        final String speed = status.hasCarData() ? getString(R.string.nogps_speed_kmh, status.speedKmh)
+                                                 : getString(R.string.nogps_missing_speed);
+        final String motion = getString(link.stateText()) + (warning == 0 ? "" : " · " + getString(warning));
+        mPositionStatus.setText(getString(R.string.nogps_overlay, StatusBar.getSourceWord(context, status),
+                                          speed, motion));
       }
       blinkPositionStatus(status.roadLost);
     }
@@ -960,6 +978,7 @@ public class MapButtonsController extends Fragment
   public enum MapButtons
   {
     myPosition,
+    stopFollowing,
     toggleMapLayer,
     zoomIn,
     zoomOut,

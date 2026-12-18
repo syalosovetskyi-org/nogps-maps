@@ -436,6 +436,7 @@ public:
   void SetSourceFactory(SourceFactory factory) { m_sourceFactory = std::move(factory); }
   /// \returns the last speed in km/h, or -1 if it is unknown or stale.
   int GetSpeedKmh() const;
+  int64_t GetSpeedTimeMs() const { return m_speedTimeMs; }
   /// \returns how long ago the car has measured that speed, -1 if it never did.
   int64_t GetSpeedAgeMs() const;
   CalibrationState GetCalibrationState();

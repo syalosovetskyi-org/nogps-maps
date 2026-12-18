@@ -1363,6 +1363,8 @@ Status Engine::GetStatus()
     status.m_sourceState = m_inertial->GetSourceState();
     status.m_deviceName = m_inertial->GetDeviceName();
     status.m_speedKmh = m_inertial->GetSpeedKmh();
+    if (status.m_speedKmh >= 0)
+      status.m_speedTimeMs = m_inertial->GetSpeedTimeMs();
     status.m_speedScale = m_inertial->GetSpeedScale();
     status.m_speedTableRanges = m_inertial->GetSpeedTableRanges();
     status.m_roughSpeedTableRanges = m_inertial->GetRoughSpeedTableRanges();

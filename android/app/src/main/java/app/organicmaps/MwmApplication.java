@@ -23,7 +23,9 @@ import app.organicmaps.background.OsmUploadWork;
 import app.organicmaps.downloader.DownloaderNotifier;
 import app.organicmaps.location.NoGpsBackgroundService;
 import app.organicmaps.location.TrackRecordingService;
+import app.organicmaps.nogps.CarSetup;
 import app.organicmaps.nogps.NoGpsFlags;
+import app.organicmaps.nogps.SensorLink;
 import app.organicmaps.routing.NavigationService;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.OrganicMaps;
@@ -31,6 +33,7 @@ import app.organicmaps.sdk.display.DisplayManager;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.location.LocationUtils;
+import app.organicmaps.sdk.location.NoGps;
 import app.organicmaps.sdk.location.SensorHelper;
 import app.organicmaps.sdk.location.TrackRecorder;
 import app.organicmaps.sdk.maplayer.isolines.IsolinesManager;
@@ -53,6 +56,12 @@ public class MwmApplication extends Application implements Application.ActivityL
   @SuppressWarnings("NotNullFieldNotInitialized")
   @NonNull
   private OrganicMaps mOrganicMaps;
+  private SensorLink mSensorLink;
+
+  public SensorLink getSensorLink()
+  {
+    return mSensorLink;
+  }
 
   @SuppressWarnings("NotNullFieldNotInitialized")
   @NonNull
@@ -130,8 +139,9 @@ public class MwmApplication extends Application implements Application.ActivityL
 
     PreferenceManager.setDefaultValues(this, R.xml.prefs_main, false);
     mOrganicMaps = new OrganicMaps(getApplicationContext(), BuildConfig.FLAVOR, BuildConfig.APPLICATION_ID,
-                                   BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME);
+                                   BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME, CarSetup.isHeadUnit(this));
 
+    mSensorLink = new SensorLink(this, getLocationHelper());
     DownloaderNotifier.createNotificationChannel(this);
     initNavigationService();
     // Mirror navigation start/stop to a paired Wear OS device from the routing state owner, so every
@@ -230,7 +240,9 @@ public class MwmApplication extends Application implements Application.ActivityL
     Logger.d(TAG);
 
     NoGpsBackgroundService.stop(this);
+    mSensorLink.setBackgroundSensorsOnly(false);
     getLocationHelper().resumeLocationInForeground();
+    mSensorLink.start();
   }
 
   private void onBackground()
@@ -287,19 +299,22 @@ public class MwmApplication extends Application implements Application.ActivityL
       Logger.i(LOCATION_TAG, "Android Auto is active, keeping location in the background");
     else if (RoutingController.get().isNavigating())
       Logger.i(LOCATION_TAG, "Navigation is in progress, keeping location in the background");
-    else if (!Map.isEngineCreated() || LocationState.getMode() == LocationState.PENDING_POSITION)
+    else if (!Map.isEngineCreated() || (LocationState.getMode() == LocationState.PENDING_POSITION
+                                        && !NoGps.getStatus().inertialEnabled))
       Logger.i(LOCATION_TAG, "PENDING_POSITION mode, keeping location in the background");
     else if (TrackRecorder.nativeIsTrackRecordingEnabled())
       Logger.i(LOCATION_TAG, "Track Recordr is active, keeping location in the background");
     else if (followCarByAdapter && NoGpsBackgroundService.startIfCarData(this))
     {
-      Logger.i(LOCATION_TAG, "The adapter tells the car data, following the car by it in the background");
+      Logger.i(LOCATION_TAG, "Keeping OBD or paired sensors active in the background");
+      mSensorLink.setBackgroundSensorsOnly(true);
       getLocationHelper().pauseSystemLocation();
     }
     else
     {
       Logger.i(LOCATION_TAG, "Stopping location in the background");
       getLocationHelper().stop();
+      mSensorLink.stop();
     }
   }
 

@@ -179,6 +179,55 @@ UNIT_TEST(NoGps_Engine_StartsInertialNavigationOnceTurnedOn)
   }
 }
 
+// Same native input for a local phone and for a head unit with remote IMU and its own adapter.
+UNIT_TEST(NoGps_Engine_GyroAndElm327WithoutGps)
+{
+  NewUser user;
+  user.m_storage.Set(Storage::kElm327Address, std::string("AA:BB"));
+  user.Start();
+  auto & engine = user.m_engine;
+  auto & clock = user.m_clock;
+  auto & writes = user.m_delegate.m_elm327Writes;
+  engine.OnElm327Connected();
+  for (auto const command : {"ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"})
+  {
+    TEST_EQUAL(writes.back(), std::string(command) + "\r", ());
+    engine.OnElm327Bytes("OK\r>");
+  }
+
+  auto const drive = [&](int seconds, std::string_view reply)
+  {
+    for (int i = 0; i < seconds * 50; ++i)
+    {
+      clock.Advance(20);
+      if (!writes.empty())
+      {
+        TEST_EQUAL(writes.back(), "010D\r", ());
+        writes.clear();
+        engine.OnElm327Bytes(reply);
+      }
+      auto const ns = clock.NowMs() * 1'000'000;
+      engine.OnAccel(ns, 0, 0, 9.81);
+      engine.OnGyro(ns, 0, 0, 0);
+    }
+  };
+
+  engine.Calibrate();
+  drive(4, "41 0D 00\r>");
+  TEST_EQUAL(engine.GetStatus().m_calibration, CalibrationState::Done, ());
+  engine.SetManualMode(true);
+  TEST(engine.PlaceMarkByTap(At(60, 3)), ());
+  drive(5, "41 0D 24\r>");
+  auto const status = engine.GetStatus();
+  TEST_EQUAL(status.m_source, PositionSource::Inertial, ());
+  TEST_EQUAL(status.m_speedKmh, 36, ());
+  TEST_GREATER(status.m_speedTimeMs, clock.NowMs() - 150, ());
+  TEST_LESS_OR_EQUAL(status.m_speedTimeMs, clock.NowMs(), ());
+  TEST_GREATER(East(user.m_delegate.m_positions.back().m_position) - 60, 35, ());
+  clock.Advance(2100);
+  TEST_EQUAL(engine.GetStatus().m_speedTimeMs, -1, ());
+}
+
 UNIT_TEST(NoGps_Engine_StartsTheSource)
 {
   Env env(true /* inertial */);

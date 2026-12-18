@@ -3,14 +3,11 @@ package app.organicmaps.nogps;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.hardware.Sensor;
-import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -29,10 +26,13 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.ContextCompat;
+import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
 import app.organicmaps.sdk.location.MockLocationShare;
 import app.organicmaps.sdk.location.NoGps;
 import app.organicmaps.sdk.util.log.Logger;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
@@ -69,6 +69,7 @@ public class SensorsBottomSheet extends BottomSheetDialogFragment
   // The user has turned the share on before the app is picked as the mock location app.
   private boolean mShareAsked;
 
+  private SensorSetup mSetup;
   private SwitchCompat mInertial;
   private View mDetails;
   private TextView mAdapter;
@@ -113,9 +114,7 @@ public class SensorsBottomSheet extends BottomSheetDialogFragment
     final View view = inflater.inflate(R.layout.nogps_sensors_sheet, container, false);
     mInertial = view.findViewById(R.id.nogps_inertial);
     mInertial.setOnClickListener(v -> onInertialSwitched(mInertial.isChecked()));
-    // Without the gyroscope the car can't be turned: only the marks of the user move it.
-    final boolean gyroscope = hasGyroscope(requireContext());
-    view.findViewById(R.id.nogps_no_gyro).setVisibility(gyroscope ? View.GONE : View.VISIBLE);
+    mSetup = new SensorSetup(view, this, this::withBluetoothPermission);
     mDetails = view.findViewById(R.id.nogps_details);
     mAdapter = view.findViewById(R.id.nogps_adapter);
     view.findViewById(R.id.nogps_choose_adapter).setOnClickListener(v -> withBluetoothPermission(this::chooseAdapter));
@@ -134,8 +133,18 @@ public class SensorsBottomSheet extends BottomSheetDialogFragment
     mGyro = view.findViewById(R.id.nogps_gyro);
     mReadiness = view.findViewById(R.id.nogps_readiness);
     mCalibrate = view.findViewById(R.id.nogps_calibrate);
-    mCalibrate.setOnClickListener(v -> NoGps.nativeCalibrate());
-    mCalibrate.setEnabled(gyroscope);
+    mCalibrate.setOnClickListener(v -> {
+      try
+      {
+        NoGps.nativeCalibrate();
+        update();
+      }
+      catch (RuntimeException | LinkageError e)
+      {
+        Logger.w(TAG, "Cannot start gyroscope calibration", e);
+        Toast.makeText(requireContext(), R.string.nogps_calibrate_error, Toast.LENGTH_LONG).show();
+      }
+    });
 
     mGpsView = view.findViewById(R.id.nogps_gps_view);
     mGpsUse = view.findViewById(R.id.nogps_gps_use);
@@ -164,6 +173,8 @@ public class SensorsBottomSheet extends BottomSheetDialogFragment
   public void onStart()
   {
     super.onStart();
+    if (getDialog() instanceof BottomSheetDialog dialog)
+      dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
     mHandler.post(mUpdater);
   }
 
@@ -181,25 +192,18 @@ public class SensorsBottomSheet extends BottomSheetDialogFragment
   private void onInertialSwitched(boolean enabled)
   {
     Logger.i(TAG, "The inertial navigation is turned " + (enabled ? "on" : "off") + " by the user");
+    final MwmApplication app = MwmApplication.from(requireContext());
+    final SensorLink link = app.getSensorLink();
+    if (!enabled)
+      link.stop();
     NoGps.nativeSetInertialNavigationEnabled(enabled);
-    if (enabled && NoGps.getStatus().elm327Address.isEmpty())
-      withBluetoothPermission(this::chooseAdapter);
-    update();
-  }
-
-  /**
-   * The phone turns the car by the gyroscope, see MotionSensors: the uncalibrated one is taken first.
-   */
-  static boolean hasGyroscope(@NonNull Context context)
-  {
-    final SensorManager sensors = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
-    if (sensors == null)
+    if (enabled)
     {
-      Logger.w(TAG, "No sensor service: the gyroscope is told as missing");
-      return false;
+      link.start();
+      if (NoGps.getStatus().elm327Address.isEmpty() && link.role() == SensorFrames.Role.LOCAL)
+        withBluetoothPermission(this::chooseAdapter);
     }
-    return sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
-        || sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE_UNCALIBRATED) != null;
+    update();
   }
 
   private void withBluetoothPermission(@NonNull Runnable action)
@@ -228,29 +232,9 @@ public class SensorsBottomSheet extends BottomSheetDialogFragment
     Toast.makeText(requireContext(), R.string.nogps_bt_permission_denied, Toast.LENGTH_LONG).show();
   }
 
-  @SuppressLint("MissingPermission") // Checked in withBluetoothPermission().
   private void chooseAdapter()
   {
-    final BluetoothAdapter bluetooth = BluetoothAdapter.getDefaultAdapter();
-    if (bluetooth == null)
-      Logger.w(TAG, "The phone has no Bluetooth: there is no adapter to choose");
-    final List<BluetoothDevice> devices =
-        bluetooth == null ? new ArrayList<>() : new ArrayList<>(bluetooth.getBondedDevices());
-    if (devices.isEmpty())
-    {
-      Toast.makeText(requireContext(), R.string.nogps_no_paired, Toast.LENGTH_LONG).show();
-      return;
-    }
-    final String[] names = new String[devices.size()];
-    for (int i = 0; i < devices.size(); i++)
-    {
-      final String name = devices.get(i).getName();
-      names[i] = (name != null ? name : "?") + "  (" + devices.get(i).getAddress() + ")";
-    }
-    new MaterialAlertDialogBuilder(requireContext())
-        .setTitle(R.string.nogps_choose_adapter)
-        .setItems(names, (dialog, which) -> onAdapterChosen(devices.get(which).getAddress()))
-        .show();
+    mSetup.devices(true, this::onAdapterChosen);
   }
 
   /**
@@ -259,13 +243,14 @@ public class SensorsBottomSheet extends BottomSheetDialogFragment
   private void onAdapterChosen(@NonNull String address)
   {
     NoGps.nativeSetElm327Address(address);
-    if (!NoGps.getStatus().inertialEnabled)
+    if (!address.isEmpty() && !NoGps.getStatus().inertialEnabled)
     {
       Logger.i(TAG, "The adapter is chosen, the inertial navigation is turned on");
       NoGps.nativeSetInertialNavigationEnabled(true);
     }
-    if (getContext() != null)
-      update();
+    final MwmApplication app = MwmApplication.from(requireContext());
+    app.getSensorLink().start();
+    update();
   }
 
   @SuppressLint("MissingPermission")
@@ -303,11 +288,27 @@ public class SensorsBottomSheet extends BottomSheetDialogFragment
     mDetails.setVisibility(status.inertialEnabled ? View.VISIBLE : View.GONE);
 
     final boolean started = status.inertialStarted;
-    String adapter = adapterName(status);
-    if (started)
+    final boolean imu = mSetup.update(status);
+    final boolean remoteSpeed = NoGps.External.usesExternalSpeed();
+    String adapter = remoteSpeed ? getString(R.string.nogps_remote_obd) : adapterName(status);
+    if (started && remoteSpeed)
+      adapter += " · " + getString(status.hasCarData() ? R.string.nogps_elm_connected : R.string.nogps_missing_speed);
+    else if (started && !status.elm327Address.isEmpty())
       adapter += " · " + adapterStateText(requireContext(), status);
     mAdapter.setText(getString(R.string.nogps_sensors_adapter, adapter));
 
+    final NoGps.CalibrationState calibration = started ? status.getCalibration() : NoGps.CalibrationState.NONE;
+    final String gyro = switch (calibration)
+    {
+      case NONE -> getString(R.string.nogps_gyro_none);
+      case CALIBRATING -> getString(R.string.nogps_gyro_calibrating, status.calibrationProgress);
+      case DONE -> getString(R.string.nogps_gyro_done);
+      case FAILED_MOVING -> getString(R.string.nogps_gyro_failed);
+    };
+    mGyro.setText(getString(R.string.nogps_sensors_gyro, gyro));
+
+    mCalibrate.setEnabled(started && imu && calibration != NoGps.CalibrationState.CALIBRATING);
+    mGyro.setVisibility(started && imu ? View.VISIBLE : View.GONE);
     updateGps(status);
     if (!status.inertialEnabled)
       return;
@@ -338,16 +339,6 @@ public class SensorsBottomSheet extends BottomSheetDialogFragment
                     String.format(Locale.US, "%.1f", status.speedLagSec)));
     }
 
-    final NoGps.CalibrationState calibration = started ? status.getCalibration() : NoGps.CalibrationState.NONE;
-    final String gyro = switch (calibration)
-    {
-      case NONE -> getString(R.string.nogps_gyro_none);
-      case CALIBRATING -> getString(R.string.nogps_gyro_calibrating, status.calibrationProgress);
-      case DONE -> getString(R.string.nogps_gyro_done);
-      case FAILED_MOVING -> getString(R.string.nogps_gyro_failed);
-    };
-    mGyro.setText(getString(R.string.nogps_sensors_gyro, gyro));
-
     if (!started)
     {
       mReadiness.setText("");
@@ -356,7 +347,9 @@ public class SensorsBottomSheet extends BottomSheetDialogFragment
     final List<String> missing = new ArrayList<>();
     if (speed < 0)
       missing.add(getString(R.string.nogps_missing_speed));
-    if (calibration != NoGps.CalibrationState.DONE)
+    if (!imu)
+      missing.add(getString(R.string.nogps_no_imu));
+    else if (calibration != NoGps.CalibrationState.DONE)
       missing.add(getString(R.string.nogps_missing_gyro));
     if (!status.hasInertialPosition)
       missing.add(getString(R.string.nogps_missing_position));

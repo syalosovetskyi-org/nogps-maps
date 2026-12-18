@@ -3,7 +3,6 @@ package app.organicmaps;
 import static android.Manifest.permission.ACCESS_COARSE_LOCATION;
 import static android.Manifest.permission.ACCESS_FINE_LOCATION;
 import static android.Manifest.permission.POST_NOTIFICATIONS;
-import static android.Manifest.permission.BLUETOOTH_CONNECT;
 import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 import static app.organicmaps.sdk.location.LocationState.FOLLOW;
 import static app.organicmaps.sdk.location.LocationState.FOLLOW_AND_ROTATE;
@@ -68,7 +67,7 @@ import app.organicmaps.location.TrackRecordingService;
 import app.organicmaps.maplayer.MapButtonsController;
 import app.organicmaps.maplayer.MapButtonsViewModel;
 import app.organicmaps.maplayer.ToggleMapLayerFragment;
-import app.organicmaps.nogps.CarSetup;
+import app.organicmaps.nogps.NoGpsCamera;
 import app.organicmaps.nogps.SensorsBottomSheet;
 import app.organicmaps.routing.NavigationController;
 import app.organicmaps.routing.NavigationService;
@@ -195,9 +194,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
   @SuppressWarnings("NotNullFieldNotInitialized")
   private ActivityResultLauncher<String> mPostNotificationPermissionRequest;
-  private ActivityResultLauncher<String> mCarBluetoothPermissionRequest;
-  // Once for a start of the app.
-  private static boolean sCarSetupRun;
+  private final NoGpsCamera mCamera = new NoGpsCamera();
 
   @SuppressWarnings("NotNullFieldNotInitialized")
   private ActivityResultLauncher<IntentSenderRequest> mLocationResolutionRequest;
@@ -276,6 +273,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     processIntent();
     migrateOAuthCredentials();
+    if (!MwmApplication.prefs(this).getBoolean("NoGpsSetupShown", false)
+        && !getSupportFragmentManager().isStateSaved() && !RoutingController.get().isNavigating())
+    {
+      showSensorsSheet();
+      MwmApplication.prefs(this).edit().putBoolean("NoGpsSetupShown", true).apply();
+    }
   }
 
   /**
@@ -581,8 +584,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
                                                            this::onLocationResolutionResult);
     mPostNotificationPermissionRequest = registerForActivityResult(new ActivityResultContracts.RequestPermission(),
                                                                    this::onPostNotificationPermissionResult);
-    mCarBluetoothPermissionRequest = registerForActivityResult(
-        new ActivityResultContracts.RequestPermission(), granted -> onCarSetup(CarSetup.run(this, granted)));
     mPowerSaveSettings =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), this::onPowerSaveResult);
 
@@ -868,8 +869,13 @@ public class MwmActivity extends BaseMwmFragmentActivity
     case myPosition ->
     {
       Logger.i(LOCATION_TAG, "The location button pressed");
-      // Calls onMyPositionModeChanged(mode + 1).
-      LocationState.nativeSwitchToNextMode();
+      if (Map.isEngineCreated())
+        applyCamera(mCamera.tap(LocationState.getMode()));
+    }
+    case stopFollowing ->
+    {
+      if (Map.isEngineCreated())
+        applyCamera(mCamera.stop(LocationState.getMode()));
     }
     case toggleMapLayer -> toggleMapLayerBottomSheet();
     case bookmarks -> showBookmarks();
@@ -1172,6 +1178,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     updateDrivingOptionCount();
     RoutingController.get().applyPendingRoutingOptions();
     LocationState.nativeSetListener(this);
+    MwmApplication.from(this).getSensorLink().start();
     MwmApplication.from(this).getLocationHelper().addListener(this);
     MwmApplication.from(this).getLocationHelper().addNoGpsListener(mNoGpsListener);
     Utils.keepScreenOn(Config.isKeepScreenOnEnabled() || RoutingController.get().isNavigating(), getWindow());
@@ -1182,6 +1189,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
   {
     super.onStop();
 
+    mCamera.cancel();
     Framework.nativeRemovePlacePageActivationListener(this);
     BookmarkManager.INSTANCE.removeLoadingListener(this);
     MwmApplication.from(this).getLocationHelper().removeListener(this);
@@ -1674,23 +1682,43 @@ public class MwmActivity extends BaseMwmFragmentActivity
     return false;
   }
 
+  private void applyCamera(NoGpsCamera.Command command)
+  {
+    switch (command)
+    {
+    case NEXT -> LocationState.nativeSwitchToNextMode();
+    case STOP -> Framework.nativeStopLocationFollow();
+    case NONE -> {}
+    }
+  }
+
   @Override
   public void onMyPositionModeChanged(int newMode)
   {
     Logger.d(LOCATION_TAG, "newMode = " + LocationState.nameOf(newMode));
     mMapButtonsViewModel.setMyPositionMode(newMode);
+    applyCamera(mCamera.changed(newMode));
     RoutingController controller = RoutingController.get();
     if (controller.isPlanning() || controller.isBuilding() || controller.isErrorEncountered())
       mRoutingPlanViewModel.triggerMenuUpdate();
 
     final LocationHelper locationHelper = MwmApplication.from(this).getLocationHelper();
 
+    if (NoGps.External.isEnabled())
+      return;
+
     // Check if location was disabled by the user.
     if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
     {
       Logger.i(LOCATION_TAG, "Location updates are stopped by the user manually.");
-      if (locationHelper.isActive())
+      if (locationHelper.isActive() && !NoGps.getStatus().inertialEnabled)
         locationHelper.stop();
+      return;
+    }
+
+    if (!LocationUtils.checkLocationPermission(this) && NoGps.getStatus().inertialEnabled)
+    {
+      locationHelper.startInertialOnly();
       return;
     }
 
@@ -1716,42 +1744,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
       dismissLocationErrorDialog();
       mLocationPermissionRequest.launch(new String[] {ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION});
       return;
-    }
-    // The head unit build sets itself up after the location is settled: only one request is shown at a time.
-    if (BuildConfig.NOGPS_CAR)
-      setUpCar();
-  }
-
-  /**
-   * The head unit build: "Phone + ELM327" with the paired adapter, asked for Bluetooth access first.
-   */
-  private void setUpCar()
-  {
-    if (sCarSetupRun)
-      return;
-    sCarSetupRun = true;
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        && ActivityCompat.checkSelfPermission(this, BLUETOOTH_CONNECT) != PERMISSION_GRANTED)
-    {
-      Logger.i(TAG, "Requesting BLUETOOTH_CONNECT permission for the OBD adapter");
-      mCarBluetoothPermissionRequest.launch(BLUETOOTH_CONNECT);
-      return;
-    }
-    onCarSetup(CarSetup.run(this, true));
-  }
-
-  private void onCarSetup(@NonNull CarSetup.Result result)
-  {
-    switch (result)
-    {
-    case NO_PERMISSION -> Toast.makeText(this, R.string.nogps_bt_permission_denied, Toast.LENGTH_LONG).show();
-    case NO_ADAPTER, NO_BLUETOOTH ->
-    {
-      Toast.makeText(this, R.string.nogps_no_paired, Toast.LENGTH_LONG).show();
-      if (getSupportFragmentManager().findFragmentByTag(SensorsBottomSheet.TAG) == null)
-        new SensorsBottomSheet().show(getSupportFragmentManager(), SensorsBottomSheet.TAG);
-    }
-    case ALREADY_CHOSEN, CHOSEN -> {}
     }
   }
 
@@ -1784,6 +1776,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
   public void onLocationUpdated(@NonNull Location location)
   {
     dismissLocationErrorDialog();
+    // LocationHelper notifies us before nativeLocationUpdated. Let the SDK see the bearing first.
+    if (location.hasBearing())
+      getWindow().getDecorView().post(() -> {
+        if (Map.isEngineCreated())
+          applyCamera(mCamera.bearing(LocationState.getMode()));
+      });
 
     final RoutingController routing = RoutingController.get();
     if (!routing.isNavigating())
@@ -1909,6 +1907,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
       return;
     }
 
+    if (NoGps.External.isEnabled() || NoGps.getStatus().inertialEnabled)
+    {
+      Logger.w(LOCATION_TAG, "No location permission, continuing with motion sensors");
+      return;
+    }
     Logger.w(LOCATION_TAG, "Permissions ACCESS_COARSE_LOCATION and ACCESS_FINE_LOCATION have been refused");
     // Calls onMyPositionModeChanged(NOT_FOLLOW_NO_POSITION).
     LocationState.nativeOnLocationError(LocationState.ERROR_DENIED);

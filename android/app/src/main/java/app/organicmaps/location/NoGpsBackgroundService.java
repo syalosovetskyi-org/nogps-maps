@@ -24,10 +24,8 @@ import app.organicmaps.sdk.location.NoGps;
 import app.organicmaps.sdk.util.log.Logger;
 
 /**
- * Keeps the navigation without GPS and the link to the ELM327 adapter running while the app is in the background and
- * the adapter tells the car data: without it Android stops the app, and the car drives on uncounted. On October 16 a
- * car switched away from the app for 6 s at 9 km/h was shown 20 m behind. A car parked, the adapter tells no car data:
- * the service stops, and the navigation with it, as without the service.
+ * Keeps navigation running in the background while OBD reports speed or a paired NonGPS uses the IMU.
+ * In particular, a phone supplying only motion to a head unit has no OBD connection of its own.
  */
 public class NoGpsBackgroundService extends Service
 {
@@ -45,13 +43,13 @@ public class NoGpsBackgroundService extends Service
   private final Runnable mCheck = this::checkCarData;
 
   /**
-   * Starts the service if the adapter tells the car data now.
+   * Starts the service for live car data or an active sensor stream.
    *
    * @return false if the car is not followed by the adapter, or the system doesn't let the service start.
    */
   public static boolean startIfCarData(@NonNull Context context)
   {
-    if (!NoGps.getStatus().hasCarData())
+    if (!NoGps.getStatus().hasCarData() && !MwmApplication.from(context).getSensorLink().streaming())
       return false;
     try
     {
@@ -128,7 +126,7 @@ public class NoGpsBackgroundService extends Service
       MwmApplication.from(this).onCarNotFollowedInBackground();
       return START_NOT_STICKY;
     }
-    Logger.i(TAG, "The car is followed by the adapter in the background");
+    Logger.i(TAG, "Keeping navigation sensors active in the background");
     mCarDataMs = SystemClock.elapsedRealtime();
     mHandler.removeCallbacks(mCheck);
     mHandler.postDelayed(mCheck, CHECK_INTERVAL_MS);
@@ -138,11 +136,11 @@ public class NoGpsBackgroundService extends Service
   private void checkCarData()
   {
     final long now = SystemClock.elapsedRealtime();
-    if (NoGps.getStatus().hasCarData())
+    if (NoGps.getStatus().hasCarData() || MwmApplication.from(this).getSensorLink().streaming())
       mCarDataMs = now;
     else if (now - mCarDataMs >= NO_CAR_DATA_STOP_MS)
     {
-      Logger.i(TAG, "No car data for " + (now - mCarDataMs) / 1000 + " s: the car is parked");
+      Logger.i(TAG, "No car data or peer stream for " + (now - mCarDataMs) / 1000 + " s: the car is parked");
       stopSelf();
       MwmApplication.from(this).onCarNotFollowedInBackground();
       return;

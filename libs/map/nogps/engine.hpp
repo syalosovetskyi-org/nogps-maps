@@ -87,6 +87,8 @@ struct Status
   std::string m_deviceName;
   // -1 if unknown.
   int m_speedKmh = -1;
+  // Monotonic time of the OBD sample. Forwarding it must not make old speed fresh again.
+  int64_t m_speedTimeMs = -1;
   double m_speedScale = 1;
   int m_speedTableRanges = 0;
   // The rough table learned from the roads is used while GPS has measured no range.

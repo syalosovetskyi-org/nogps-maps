@@ -948,31 +948,69 @@
     <string name="nogps_gps_restored">GPS снова в норме</string>
     <string name="nogps_meters">%d м</string>
     <string name="nogps_kilometers">%.1f км</string>
+    <string name="nogps_device">Это устройство + ELM327</string>
+    <string name="nogps_no_gyro_short">Нет гироскопа</string>
+    <string name="nogps_remove_adapter">Отключить и забыть этот адаптер</string>
+    <string name="nogps_setup">Настройка навигации без GPS</string>
+    <string name="nogps_access">1. Доступ · Bluetooth %1$s · Геолокация %2$s · Уведомления %3$s · Фон %4$s\nНажмите, чтобы проверить разрешения и ограничения батареи</string>
+    <string name="nogps_step_ok">✓</string>
+    <string name="nogps_step_check">проверить</string>
+    <string name="nogps_bluetooth">Разрешить Bluetooth и связать устройства</string>
+    <string name="nogps_notifications">Разрешить фоновые уведомления</string>
+    <string name="nogps_app_settings">Разрешения и работа в фоне в настройках батареи</string>
+    <string name="nogps_settings_failed">Откройте настройки системы вручную</string>
+    <string name="nogps_pair">2. %1$s · %2$s\nНажмите для выбора источника</string>
+    <string name="nogps_roles">Источник датчиков NonGPS</string>
+    <string name="nogps_role_local">Это устройство + ELM327 (забыть пару)</string>
+    <string name="nogps_role_send">Передавать датчики и позицию в NonGPS</string>
+    <string name="nogps_role_receive">Получать датчики и OBD от NonGPS</string>
+    <string name="nogps_role_mixed">Получать датчики, использовать свой ELM327</string>
+    <string name="nogps_peer">Выберите второе устройство с NonGPS</string>
+    <string name="nogps_code_show">Введите %1$s на приёмнике. Подтвердите передачу движения, OBD и позиции выбранному устройству.</string>
+    <string name="nogps_code_enter">Введите 8 цифр с экрана телефона-источника</string>
+    <string name="nogps_pair_first">Включите Bluetooth и сначала свяжите устройства в настройках Android</string>
+    <string name="nogps_suggest">%1$s · возможно, OBD</string>
+    <string name="nogps_link_local">Свои датчики</string>
+    <string name="nogps_link_ipc">Внешнее приложение</string>
+    <string name="nogps_link_off">Включите инерциальную навигацию</string>
+    <string name="nogps_link_wait">Ожидание NonGPS</string>
+    <string name="nogps_link_retry">Нет связи. Проверьте Bluetooth и повторите сопряжение</string>
+    <string name="nogps_link_no_imu">NonGPS на связи, нет данных движения</string>
+    <string name="nogps_link_sending">Передача в NonGPS</string>
+    <string name="nogps_link_receiving">Приём от NonGPS</string>
+    <string name="nogps_no_imu">Нет данных гироскопа</string>
+    <string name="nogps_motion_off">Гироскоп есть. Включите навигацию для проверки.</string>
+    <string name="nogps_motion_wait">Ждём гироскоп и акселерометр. Проверьте доступ к датчикам или подключите другой телефон.</string>
+    <string name="nogps_motion_ok">Гироскоп и акселерометр передают данные</string>
+    <string name="nogps_remote_obd">Парный NonGPS</string>
+    <string name="nogps_calibrate_error">Не удалось начать калибровку. Проверьте датчики и повторите.</string>
+    <string name="nogps_start">5. Позиция · %1$s. Сеть даёт ориентир. Без GPS нажмите здесь и укажите машину на дороге загруженной карты.</string>
+    <string name="nogps_overlay">%1$s · %2$s\n%3$s</string>
     <string name="nogps_sensors_title">Инерциальная навигация</string>
-    <string name="nogps_sensors_hint">Закрепите телефон неподвижно. Обнуляйте гироскоп, когда машина стоит.</string>
+    <string name="nogps_sensors_hint">3. Выберите сопряжённый ELM327 (Bluetooth Classic SPP) на устройстве с адаптером.\n4. Закрепите телефон. Во время калибровки стойте неподвижно несколько секунд.</string>
     <!-- The sheet of the inertial navigation on a phone without a gyroscope -->
-    <string name="nogps_no_gyroscope">Гироскопа нет: курс неоткуда брать, доступен только ручной режим</string>
+    <string name="nogps_no_gyroscope">Нет гироскопа. Подключите телефон с NonGPS или ставьте метки вручную.</string>
     <string name="nogps_sensors_adapter">Адаптер: %1$s</string>
     <string name="nogps_sensors_adapter_none">не выбран</string>
     <string name="nogps_sensors_choose">Выбрать</string>
     <string name="nogps_elm_disconnected">нет связи</string>
     <string name="nogps_elm_connecting">подключение…</string>
-    <string name="nogps_elm_no_adapter">OBD не отвечает</string>
-    <string name="nogps_elm_no_car">машина не отвечает</string>
+    <string name="nogps_elm_no_adapter">OBD не отвечает. Проверьте питание и Bluetooth</string>
+    <string name="nogps_elm_no_car">нет скорости (010D). Проверьте зажигание и поддержку запроса автомобилем</string>
     <string name="nogps_elm_connected">подключён</string>
     <string name="nogps_sensors_speed">Скорость: %s</string>
     <string name="nogps_speed_kmh">%d км/ч</string>
     <string name="nogps_unknown">—</string>
     <string name="nogps_sensors_gyro">Гироскоп: %s</string>
-    <string name="nogps_gyro_none">не обнулён</string>
-    <string name="nogps_gyro_calibrating">обнуление… %d%%</string>
-    <string name="nogps_gyro_done">обнулён</string>
-    <string name="nogps_gyro_failed">не вышло, телефон или машина двигались</string>
-    <string name="nogps_sensors_calibrate">Обнулить</string>
+    <string name="nogps_gyro_none">не откалиброван</string>
+    <string name="nogps_gyro_calibrating">калибровка… %d%%</string>
+    <string name="nogps_gyro_done">откалиброван</string>
+    <string name="nogps_gyro_failed">обнаружено движение. Остановитесь и повторите</string>
+    <string name="nogps_sensors_calibrate">Откалибровать гироскоп</string>
     <string name="nogps_sensors_ready">Готово к работе</string>
     <string name="nogps_sensors_not_ready">Не готово: %s</string>
     <string name="nogps_missing_speed">нет скорости</string>
-    <string name="nogps_missing_gyro">обнулите гироскоп</string>
+    <string name="nogps_missing_gyro">откалибруйте гироскоп</string>
     <string name="nogps_missing_position">нет стартовой точки</string>
     <string name="nogps_choose_adapter">Выберите OBD-адаптер</string>
     <string name="nogps_no_paired">Нет сопряжённых Bluetooth-устройств. Сопрягите ELM327 в настройках Bluetooth (PIN обычно 1234).</string>
@@ -1003,7 +1041,7 @@
     <string name="nogps_no_position_for_route">Нет позиции: маршрут строить неоткуда. Нажмите кнопку с пальцем и коснитесь дороги, где вы находитесь</string>
     <string name="nogps_obd_stopped">Нет скорости от OBD-адаптера, машина на карте стоит. Проверьте адаптер или отметьте себя</string>
     <!-- Warning shown while driving without GPS: the gyroscope of the phone is not zeroed -->
-    <string name="nogps_gyro_stopped">Гироскоп не обнулён, машина на карте стоит. Остановитесь и обнулите его</string>
+    <string name="nogps_gyro_stopped">Машина на карте стоит. Остановитесь и проверьте данные и калибровку гироскопа.</string>
     <string name="nogps_clear_speed">Сбросить</string>
     <string name="nogps_clear_speed_title">Сбросить калибровку скорости?</string>
     <string name="nogps_clear_speed_message">Поправки скорости, измеренные по GPS на разных скоростях и по вашим сдвигам, будут забыты. Делайте это после смены шин или машины. Пока работает GPS, они измеряются заново.</string>
@@ -1020,8 +1058,8 @@
     <string name="nogps_delete_recent_query">Удалить из истории?</string>
     <!-- The name of the notification channel of the navigation without GPS working in the background -->
     <string name="nogps_background_channel">Навигация без GPS</string>
-    <!-- The notification shown while the app is hidden and the car is followed by the ELM327 adapter -->
-    <string name="nogps_background_following">Машина ведётся по OBD-адаптеру</string>
+    <!-- Notification while the app uses OBD or shares motion with the paired device in the background -->
+    <string name="nogps_background_following">Датчики навигации активны</string>
     <!-- Source word in the bottom bar: the car is placed by the inertial navigation -->
     <string name="nogps_bar_inertial">Инерциально</string>
     <!-- Source word in the bottom bar: the position is approximate, from cell towers and Wi-Fi, not GPS -->

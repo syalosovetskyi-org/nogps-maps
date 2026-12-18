@@ -938,31 +938,69 @@
     <string name="nogps_status_gps">GPS</string>
     <string name="nogps_meters">%d m</string>
     <string name="nogps_kilometers">%.1f km</string>
+    <string name="nogps_device">This device + ELM327</string>
+    <string name="nogps_no_gyro_short">No gyroscope</string>
+    <string name="nogps_remove_adapter">Disconnect and forget this adapter</string>
+    <string name="nogps_setup">Set up navigation without GPS</string>
+    <string name="nogps_access">1. Access · Bluetooth %1$s · Location %2$s · Notifications %3$s · Background %4$s\nTap to review permissions and battery restrictions</string>
+    <string name="nogps_step_ok">✓</string>
+    <string name="nogps_step_check">check</string>
+    <string name="nogps_bluetooth">Allow Bluetooth and pair devices</string>
+    <string name="nogps_notifications">Allow background notifications</string>
+    <string name="nogps_app_settings">App permissions and background battery use</string>
+    <string name="nogps_settings_failed">Open system settings manually</string>
+    <string name="nogps_pair">2. %1$s · %2$s\nTap to change the source</string>
+    <string name="nogps_roles">NonGPS sensor source</string>
+    <string name="nogps_role_local">This device + ELM327 (forget peer)</string>
+    <string name="nogps_role_send">Send sensors and location to NonGPS</string>
+    <string name="nogps_role_receive">Receive sensors and OBD from NonGPS</string>
+    <string name="nogps_role_mixed">Receive sensors, use local ELM327</string>
+    <string name="nogps_peer">Select the other NonGPS device</string>
+    <string name="nogps_code_show">Enter %1$s on the receiver. Confirm to share motion, OBD and location with the selected device.</string>
+    <string name="nogps_code_enter">Enter the 8 digits shown on the sending phone</string>
+    <string name="nogps_pair_first">Turn on Bluetooth and pair the devices in Android settings first</string>
+    <string name="nogps_suggest">%1$s · possible OBD</string>
+    <string name="nogps_link_local">Local sensors</string>
+    <string name="nogps_link_ipc">External app</string>
+    <string name="nogps_link_off">Enable inertial navigation</string>
+    <string name="nogps_link_wait">Waiting for NonGPS</string>
+    <string name="nogps_link_retry">No link. Check Bluetooth and pair again</string>
+    <string name="nogps_link_no_imu">NonGPS connected, no motion data</string>
+    <string name="nogps_link_sending">Sending to NonGPS</string>
+    <string name="nogps_link_receiving">Receiving from NonGPS</string>
+    <string name="nogps_no_imu">No gyro data</string>
+    <string name="nogps_motion_off">Gyroscope detected. Enable navigation to test it.</string>
+    <string name="nogps_motion_wait">Waiting for gyro and accelerometer. Check sensor access or connect another phone.</string>
+    <string name="nogps_motion_ok">Gyroscope and accelerometer are sending data</string>
+    <string name="nogps_remote_obd">Paired NonGPS</string>
+    <string name="nogps_calibrate_error">Calibration could not start. Check the sensors and retry.</string>
+    <string name="nogps_start">5. Position · %1$s. Network gives an estimate. Without GPS, tap here and mark the car on a downloaded road.</string>
+    <string name="nogps_overlay">%1$s · %2$s\n%3$s</string>
     <string name="nogps_sensors_title">Inertial navigation</string>
-    <string name="nogps_sensors_hint">Fix the phone so it doesn\'t move. Zero the gyroscope while the car stands still.</string>
+    <string name="nogps_sensors_hint">3. Choose a paired ELM327 (Bluetooth Classic SPP) where the adapter is connected.\n4. Secure the phone and stay still for a few seconds during calibration.</string>
     <!-- The sheet of the inertial navigation on a phone without a gyroscope -->
-    <string name="nogps_no_gyroscope">No gyroscope: there is nothing to take the heading from, only the manual mode is available</string>
+    <string name="nogps_no_gyroscope">No gyroscope. Connect a phone with NonGPS or use manual marks.</string>
     <string name="nogps_sensors_adapter">Adapter: %1$s</string>
     <string name="nogps_sensors_adapter_none">not chosen</string>
     <string name="nogps_sensors_choose">Choose</string>
     <string name="nogps_elm_disconnected">no connection</string>
     <string name="nogps_elm_connecting">connecting…</string>
-    <string name="nogps_elm_no_adapter">OBD doesn\'t answer</string>
-    <string name="nogps_elm_no_car">the car doesn\'t answer</string>
+    <string name="nogps_elm_no_adapter">no OBD response. Check power and Bluetooth</string>
+    <string name="nogps_elm_no_car">no speed (010D). Check ignition and vehicle support</string>
     <string name="nogps_elm_connected">connected</string>
     <string name="nogps_sensors_speed">Speed: %s</string>
     <string name="nogps_speed_kmh">%d km/h</string>
     <string name="nogps_unknown">—</string>
     <string name="nogps_sensors_gyro">Gyroscope: %s</string>
-    <string name="nogps_gyro_none">not zeroed</string>
-    <string name="nogps_gyro_calibrating">zeroing… %d%%</string>
-    <string name="nogps_gyro_done">zeroed</string>
-    <string name="nogps_gyro_failed">failed, the phone or the car moved</string>
-    <string name="nogps_sensors_calibrate">Zero</string>
+    <string name="nogps_gyro_none">not calibrated</string>
+    <string name="nogps_gyro_calibrating">calibrating… %d%%</string>
+    <string name="nogps_gyro_done">calibrated</string>
+    <string name="nogps_gyro_failed">motion detected. Stop and retry</string>
+    <string name="nogps_sensors_calibrate">Calibrate gyroscope</string>
     <string name="nogps_sensors_ready">Ready</string>
     <string name="nogps_sensors_not_ready">Not ready: %s</string>
     <string name="nogps_missing_speed">no speed</string>
-    <string name="nogps_missing_gyro">zero the gyroscope</string>
+    <string name="nogps_missing_gyro">calibrate gyroscope</string>
     <string name="nogps_missing_position">no start position</string>
     <string name="nogps_choose_adapter">Choose the OBD adapter</string>
     <string name="nogps_no_paired">No paired Bluetooth devices. Pair ELM327 in the Bluetooth settings (PIN is usually 1234).</string>
@@ -993,7 +1031,7 @@
     <string name="nogps_no_position_for_route">No position: the route has nowhere to start from. Press the finger button and tap the road where you are</string>
     <string name="nogps_obd_stopped">No speed from the OBD adapter, the car stands still on the map. Check the adapter or mark yourself</string>
     <!-- Warning shown while driving without GPS: the gyroscope of the phone is not zeroed -->
-    <string name="nogps_gyro_stopped">The gyroscope is not zeroed, the car stands still on the map. Stop and zero it</string>
+    <string name="nogps_gyro_stopped">The car is stationary on the map. Stop and check gyroscope data and calibration.</string>
     <string name="nogps_clear_speed">Reset</string>
     <string name="nogps_clear_speed_title">Reset the speed calibration?</string>
     <string name="nogps_clear_speed_message">The speed corrections learned from GPS at different speeds and from your corrections will be forgotten. Do it after new tyres or another car. They are learned anew while GPS works.</string>
@@ -1010,8 +1048,8 @@
     <string name="nogps_delete_recent_query">Delete from the history?</string>
     <!-- The name of the notification channel of the navigation without GPS working in the background -->
     <string name="nogps_background_channel">Navigation without GPS</string>
-    <!-- The notification shown while the app is hidden and the car is followed by the ELM327 adapter -->
-    <string name="nogps_background_following">Following the car by the OBD adapter</string>
+    <!-- Notification while the app uses OBD or shares motion with the paired device in the background -->
+    <string name="nogps_background_following">Navigation sensors active</string>
     <!-- Source word in the bottom bar: the car is placed by the inertial navigation -->
     <string name="nogps_bar_inertial">Inertial</string>
     <!-- Source word in the bottom bar: the position is approximate, from cell towers and Wi-Fi, not GPS -->

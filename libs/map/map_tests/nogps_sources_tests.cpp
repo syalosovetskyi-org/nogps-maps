@@ -115,6 +115,24 @@ UNIT_TEST(NoGps_Elm327Session_ReconnectsWithoutCarData)
   TEST_EQUAL(session.GetState(), SourceState::Connecting, ());
 }
 
+UNIT_TEST(NoGps_Elm327Session_NoReplyToSpeedRequest)
+{
+  TestClock clock;
+  TestDelegate delegate;
+  SpeedRecorder listener;
+  Elm327Session session(delegate, clock, clock, "OBD", listener);
+  session.Start();
+  InitElm327(clock, delegate, session);
+  TEST_EQUAL(delegate.m_elm327Writes.back(), "010D\r", ());
+  clock.Advance(Elm327Session::kFirstResponseTimeoutMs - 1);
+  TEST_EQUAL(session.GetState(), SourceState::NoCarData, ());
+  clock.Advance(1);
+  TEST_EQUAL(session.GetState(), SourceState::Disconnected, ());
+  TEST(listener.m_speeds.empty(), ());
+  clock.Advance(Elm327Session::kReconnectDelayMs);
+  TEST_EQUAL(delegate.m_elm327Connects.size(), 2, ());
+}
+
 UNIT_TEST(NoGps_Elm327Session_NoAdapterOnTimeout)
 {
   TestClock clock;
