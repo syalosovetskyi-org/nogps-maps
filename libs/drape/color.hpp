@@ -3,6 +3,7 @@
 #include "base/math.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace dp
@@ -93,5 +94,19 @@ struct HSL
 
 HSL Color2HSL(Color c);
 Color HSL2Color(HSL const & hsl);
+
+struct MapColorAdjustment
+{
+  MapColorAdjustment() = default;
+  MapColorAdjustment(float saturation, float brightness, float contrast);
+
+  bool operator==(MapColorAdjustment const &) const = default;
+  Color Apply(Color color) const;
+
+  float m_saturation = 1.0f;
+  float m_brightness = 0.0f;
+  float m_contrast = 1.0f;
+  std::optional<Color> m_nightBackground;
+};
 
 }  // namespace dp

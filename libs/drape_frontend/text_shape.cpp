@@ -309,8 +309,8 @@ void TextShape::DrawSubStringPlain(ref_ptr<dp::GraphicsContext> context, Straigh
   gpu::TTextDynamicVertexBuffer dynamicBuffer;
 
   dp::TextureManager::ColorRegion color, outline;
-  textures->GetColorRegion(font.m_color, color);
-  textures->GetColorRegion(font.m_outlineColor, outline);
+  textures->GetColorRegion(font.m_color, color, m_params.m_depthLayer == DepthLayer::OverlayLayer);
+  textures->GetColorRegion(font.m_outlineColor, outline, m_params.m_depthLayer == DepthLayer::OverlayLayer);
 
   auto const finalOffset = layout.GetTextOffset(m_symbolSizes.front(), m_params.m_titleDecl.m_anchor, m_symbolAnchor);
   layout.CacheDynamicGeometry(finalOffset, dynamicBuffer);
@@ -362,8 +362,8 @@ void TextShape::DrawSubStringOutlined(ref_ptr<dp::GraphicsContext> context, Stra
   gpu::TTextDynamicVertexBuffer dynamicBuffer;
 
   dp::TextureManager::ColorRegion color, outline;
-  textures->GetColorRegion(font.m_color, color);
-  textures->GetColorRegion(font.m_outlineColor, outline);
+  textures->GetColorRegion(font.m_color, color, m_params.m_depthLayer == DepthLayer::OverlayLayer);
+  textures->GetColorRegion(font.m_outlineColor, outline, m_params.m_depthLayer == DepthLayer::OverlayLayer);
 
   auto const finalOffset = layout.GetTextOffset(m_symbolSizes.front(), m_params.m_titleDecl.m_anchor, m_symbolAnchor);
   layout.CacheDynamicGeometry(finalOffset, dynamicBuffer);

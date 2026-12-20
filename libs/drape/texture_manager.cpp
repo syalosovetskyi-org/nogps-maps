@@ -335,6 +335,13 @@ void TextureManager::Release()
   m_nothingToUpload.test_and_set();
 }
 
+void TextureManager::SetMapColorAdjustment(MapColorAdjustment const & adjustment)
+{
+  ref_ptr<ColorTexture> colorTex = make_ref(m_colorTexture);
+  if (colorTex->SetMapColorAdjustment(adjustment))
+    m_nothingToUpload.clear();
+}
+
 bool TextureManager::UpdateDynamicTextures(ref_ptr<dp::GraphicsContext> context)
 {
   if (m_nothingToUpload.test_and_set())
@@ -664,10 +671,10 @@ void TextureManager::GetStippleRegion(PenPatternT const & pen, StippleRegion & r
   GetRegionBase(make_ref(m_stipplePenTexture), region, StipplePenKey(pen));
 }
 
-void TextureManager::GetColorRegion(Color const & color, ColorRegion & region)
+void TextureManager::GetColorRegion(Color const & color, ColorRegion & region, bool mapColor)
 {
   CHECK(m_isInitialized, ());
-  GetRegionBase(make_ref(m_colorTexture), region, ColorKey(color));
+  GetRegionBase(make_ref(m_colorTexture), region, ColorKey(color, mapColor));
 }
 
 std::optional<TextureManager::RainbowRegion> TextureManager::GetRainbowRegion(RainbowColors const & colors)

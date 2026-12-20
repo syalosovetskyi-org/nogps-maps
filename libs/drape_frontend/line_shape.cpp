@@ -459,7 +459,7 @@ void LineShape::Prepare(ref_ptr<dp::TextureManager> textures) const
   auto commonParamsBuilder = [this, textures](BaseBuilderParams & p)
   {
     dp::TextureManager::ColorRegion colorRegion;
-    textures->GetColorRegion(m_params.m_color, colorRegion);
+    textures->GetColorRegion(m_params.m_color, colorRegion, m_params.m_depthLayer == DepthLayer::GeometryLayer);
 
     p.m_cap = m_params.m_cap;
     p.m_color = colorRegion;

@@ -56,13 +56,13 @@ void AreaShape::Draw(ref_ptr<dp::GraphicsContext> context, ref_ptr<dp::Batcher> 
                      ref_ptr<dp::TextureManager> textures) const
 {
   dp::TextureManager::ColorRegion region;
-  textures->GetColorRegion(m_params.m_color, region);
+  textures->GetColorRegion(m_params.m_color, region, true /* mapColor */);
   m2::PointD const colorUv(region.GetTexRect().Center());
   m2::PointD outlineUv(0.0, 0.0);
   if (m_buildingOutline.m_generateOutline)
   {
     dp::TextureManager::ColorRegion outlineRegion;
-    textures->GetColorRegion(m_params.m_outlineColor, outlineRegion);
+    textures->GetColorRegion(m_params.m_outlineColor, outlineRegion, true /* mapColor */);
     ASSERT_EQUAL(region.GetTexture(), outlineRegion.GetTexture(), ());
     outlineUv = outlineRegion.GetTexRect().Center();
   }

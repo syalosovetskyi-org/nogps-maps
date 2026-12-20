@@ -1,7 +1,9 @@
 #include "drape/color.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <sstream>
+
 namespace dp
 {
 
@@ -93,6 +95,40 @@ Color HSL2Color(HSL const & hsl)
     float p = 2.0f * hsl.l - q;
     return Color::FromFloat(hue2rgb(p, q, h + 1.0f / 3.0f), hue2rgb(p, q, h), hue2rgb(p, q, h - 1.0f / 3.0f));
   }
+}
+
+MapColorAdjustment::MapColorAdjustment(float saturation, float brightness, float contrast)
+  : m_saturation(math::is_finite(saturation) ? std::clamp(saturation, 0.5f, 2.5f) : 1.0f)
+  , m_brightness(math::is_finite(brightness) ? std::clamp(brightness, -0.3f, 0.3f) : 0.0f)
+  , m_contrast(math::is_finite(contrast) ? std::clamp(contrast, 0.7f, 1.6f) : 1.0f)
+{
+  if (std::abs(m_saturation - 1) < 0.001f && std::abs(m_brightness) < 0.001f && std::abs(m_contrast - 1) < 0.001f)
+    *this = {};
+}
+
+Color MapColorAdjustment::Apply(Color color) const
+{
+  if (m_saturation == 1 && m_brightness == 0 && m_contrast == 1)
+    return color;
+
+  // Match MapColorAdjust.adjust. Keep the night canvas and its natural-land fill dark even at +0.3.
+  float const pivot = m_nightBackground ? 0.05f : 0.95f;
+  float const brightness = color == m_nightBackground ? std::min(m_brightness, 0.0f) : m_brightness;
+  float const keep = 1.0f - std::abs(brightness);
+  float const gain = m_contrast * keep;
+  float const shift = pivot * (1.0f - m_contrast) * keep + std::max(brightness, 0.0f);
+
+  auto const hsl = Color2HSL(color);
+  float const s = std::min(hsl.s * m_saturation, 1.0f);
+  float const l = std::clamp(hsl.l * gain + shift, 0.0f, 1.0f);
+  float const q = l < 0.5f ? l * (1.0f + s) : l + s - l * s;
+  float const p = 2.0f * l - q;
+  auto const channel = [=](float offset)
+  {
+    float const value = hue2rgb(p, q, hsl.h / 360.0f + offset);
+    return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+  };
+  return {channel(1.0f / 3), channel(0), channel(-1.0f / 3), color.GetAlpha()};
 }
 
 }  // namespace dp

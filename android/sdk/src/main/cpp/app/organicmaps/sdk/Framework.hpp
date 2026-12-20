@@ -10,6 +10,7 @@
 
 #include "drape_frontend/gui/skin.hpp"
 
+#include "drape/color.hpp"
 #include "drape/graphics_context_factory.hpp"
 #include "drape/pointers.hpp"
 
@@ -45,6 +46,7 @@ private:
   drape_ptr<dp::ThreadSafeFactory> m_oglContextFactory;
   drape_ptr<dp::GraphicsContextFactory> m_vulkanContextFactory;
   ::Framework m_work;
+  dp::MapColorAdjustment m_mapColorAdjustment;
 
   math::LowPassVector<float, 3> m_sensors[2];
   double m_lastCompass = 0;
@@ -89,6 +91,7 @@ public:
   void ResumeSurfaceRendering();
 
   void SetMapStyle(MapStyle mapStyle);
+  void SetMapColorAdjustment(dp::MapColorAdjustment const & adjustment);
   void MarkMapStyle(MapStyle mapStyle);
   MapStyle GetMapStyle() const;
 

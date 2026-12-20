@@ -129,7 +129,7 @@ public:
   void GetSymbolRegion(std::string const & symbolName, SymbolRegion & region);
 
   void GetStippleRegion(PenPatternT const & pen, StippleRegion & region);
-  void GetColorRegion(Color const & color, ColorRegion & region);
+  void GetColorRegion(Color const & color, ColorRegion & region, bool mapColor = false);
   /// @return nullopt if the color atlas is full (caller should fall back to a single color).
   std::optional<RainbowRegion> GetRainbowRegion(RainbowColors const & colors);
 
@@ -145,6 +145,9 @@ public:
   text::TextMetrics ShapeSingleTextLine(std::string_view utf8, int8_t lang, TGlyphsBuffer * glyphRegions);
   TShapedTextLines ShapeMultilineText(std::string_view utf8, char const * delimiters, int8_t lang,
                                       TMultilineGlyphsBuffer & multilineGlyphRegions);
+
+  // Called on the render thread before updating dynamic textures.
+  void SetMapColorAdjustment(MapColorAdjustment const & adjustment);
 
   // This method must be called only on Frontend renderer's thread.
   bool AreGlyphsReady(TGlyphs const & glyphs) const;
