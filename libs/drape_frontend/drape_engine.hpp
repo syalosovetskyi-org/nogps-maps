@@ -158,6 +158,10 @@ public:
   void SetRenderingDisabled(bool const destroySurface);
   void InvalidateRect(m2::RectD const & rect);
   void UpdateMapStyle();
+  void SetMapColorAdjustment(dp::MapColorAdjustment const & adjustment)
+  {
+    m_frontend->SetMapColorAdjustment(adjustment);
+  }
 
   void SetCompassInfo(location::CompassInfo const & info);
   void SetGpsInfo(location::GpsInfo const & info, bool isNavigable, location::RouteMatchingInfo const & routeInfo);

@@ -23,6 +23,7 @@
 #include "drape/utils/projection.hpp"
 
 #include "indexer/drawing_rules.hpp"
+#include "indexer/map_style_reader.hpp"
 #include "indexer/scales.hpp"
 
 #include "geometry/mercator.hpp"
@@ -1486,7 +1487,7 @@ bool FrontendRenderer::RenderScene(ScreenBase const & modelView, bool activeFram
   bool const fullFrame = m_postprocessRenderer->BeginFrame(m_context, modelView, activeFrame);
   if (fullFrame)
   {
-    RefreshBgColor();
+    m_context->SetClearColor(m_backgroundColor);
 
     uint32_t clearBits = dp::ClearBits::ColorBit | dp::ClearBits::DepthBit;
     if (m_apiVersion == dp::ApiVersion::OpenGLES3)
@@ -1800,8 +1801,7 @@ void FrontendRenderer::RenderEmptyFrame()
     return;
 
   m_context->SetFramebuffer(nullptr /* default */);
-  auto const c = dp::Color(drule::GetCurrentRules().GetBgColor(1 /* scale */), 255);
-  m_context->SetClearColor(c);
+  m_context->SetClearColor(UpdateMapColors(1 /* scale */));
   m_context->Clear(dp::ClearBits::ColorBit, dp::ClearBits::ColorBit /* storeBits */);
   m_context->ApplyFramebuffer("Empty frame");
   m_viewport.Apply(m_context);
@@ -1868,6 +1868,7 @@ void FrontendRenderer::RenderFrame()
   if (isActiveFrame)
     PrepareScene(modelView);
 
+  m_backgroundColor = UpdateMapColors(std::min(df::GetDrawTileScale(modelView), scales::GetUpperStyleScale()));
   bool const needUpdateDynamicTextures = m_texMng->UpdateDynamicTextures(m_context);
   isActiveFrame |= needUpdateDynamicTextures;
   isActiveFrame |= m_userEventStream.IsWaitingForActionCompletion();
@@ -2140,13 +2141,33 @@ void FrontendRenderer::RefreshPivotTransform(ScreenBase const & screen)
   }
 }
 
-void FrontendRenderer::RefreshBgColor()
+void FrontendRenderer::SetMapColorAdjustment(dp::MapColorAdjustment const & adjustment)
 {
-  auto const scale = std::min(df::GetDrawTileScale(m_userEventStream.GetCurrentScreen()), scales::GetUpperStyleScale());
-  auto const c = dp::Color(drule::GetCurrentRules().GetBgColor(scale), 255);
+  {
+    std::lock_guard lock(m_colorMutex);
+    if (m_colorAdjustment == adjustment)
+      return;
+    m_colorAdjustment = adjustment;
+  }
+  // Wake an idle renderer without queuing a redraw for every slider sample.
+  CancelMessageWaiting();
+}
 
-  CHECK(m_context != nullptr, ());
-  m_context->SetClearColor(c);
+dp::Color FrontendRenderer::UpdateMapColors(int scale)
+{
+  dp::MapColorAdjustment adjustment;
+  {
+    std::lock_guard lock(m_colorMutex);
+    adjustment = m_colorAdjustment;
+  }
+
+  auto const style = GetStyleReader().GetCurrentStyle();
+  dp::Color const background(drule::GetRules(style).GetBgColor(scale), 255);
+  if (adjustment != dp::MapColorAdjustment{} && MapStyleIsDark(style))
+    adjustment.m_nightBackground = background;
+  if (m_finishTexturesInitialization)
+    m_texMng->SetMapColorAdjustment(adjustment);
+  return adjustment.Apply(background);
 }
 
 void FrontendRenderer::DisablePerspective()

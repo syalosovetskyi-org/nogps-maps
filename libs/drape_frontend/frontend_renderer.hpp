@@ -37,6 +37,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -142,6 +143,7 @@ public:
   ~FrontendRenderer() override;
 
   void Teardown();
+  void SetMapColorAdjustment(dp::MapColorAdjustment const & adjustment);
 
   void AddUserEvent(drape_ptr<UserEvent> && event);
 #ifdef SCENARIO_ENABLE
@@ -186,7 +188,7 @@ private:
   void RefreshProjection(ScreenBase const & screen);
   void RefreshZScale(ScreenBase const & screen);
   void RefreshPivotTransform(ScreenBase const & screen);
-  void RefreshBgColor();
+  dp::Color UpdateMapColors(int scale);
 
   struct RenderLayer
   {
@@ -460,6 +462,10 @@ private:
   };
   GraphicsStage m_graphicsStage = GraphicsStage::Unknown;
 #endif
+
+  std::mutex m_colorMutex;
+  dp::MapColorAdjustment m_colorAdjustment;
+  dp::Color m_backgroundColor;
 
   bool m_finishTexturesInitialization = false;
   drape_ptr<ScreenQuadRenderer> m_transitBackground;

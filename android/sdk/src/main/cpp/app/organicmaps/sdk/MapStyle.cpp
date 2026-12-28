@@ -13,6 +13,12 @@ JNIEXPORT void Java_app_organicmaps_sdk_MapStyle_nativeSet(JNIEnv *, jclass, jin
     g_framework->SetMapStyle(val);
 }
 
+JNIEXPORT void Java_app_organicmaps_sdk_MapStyle_nativeSetColorAdjustment(JNIEnv *, jclass, jfloat saturation,
+                                                                        jfloat brightness, jfloat contrast)
+{
+  g_framework->SetMapColorAdjustment({saturation, brightness, contrast});
+}
+
 JNIEXPORT jint Java_app_organicmaps_sdk_MapStyle_nativeGet(JNIEnv *, jclass)
 {
   return g_framework->GetMapStyle();

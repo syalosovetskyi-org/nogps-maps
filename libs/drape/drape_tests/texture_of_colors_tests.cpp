@@ -131,6 +131,35 @@ UNIT_TEST(ColorPaletteMappingTests)
             m2::RectF(13.0f / 32.0f, 7.0f / 16.0f, 13.0f / 32.0f, 7.0f / 16.0f));
 }
 
+UNIT_TEST(ColorPalette_AdjustMapOnlyAndReset)
+{
+  TestColorPaletteFixture fixture(4, 8);
+  auto & palette = fixture.GetPalette();
+  Color const source(100, 100, 100, 37);
+  bool fresh = false;
+  auto const map = palette.ReserveResource(true, ColorKey(source), fresh);
+  TEST_EQUAL(map, palette.MapResource(ColorKey(source)), ());
+  TEST_NOT_EQUAL(map, palette.MapResource(ColorKey(source, false /* mapColor */)), ());
+
+  auto const checkUpload = [&](uint8_t v)
+  {
+    uint8_t expected[] = {
+        v, v, v, 37, v, v, v, 37, 100, 100, 100, 37, 100, 100, 100, 37,
+        v, v, v, 37, v, v, v, 37, 100, 100, 100, 37, 100, 100, 100, 37,
+    };
+    MemoryComparer cmp(expected, ARRAY_SIZE(expected));
+    ExpectUploads(1);
+    ExpectUploadData(cmp, 0, 0, 4, 2);
+    fixture.UploadResources();
+  };
+  checkUpload(100);
+  TEST(palette.SetMapColorAdjustment({1, -0.2f, 1}), ());
+  checkUpload(80);
+  TEST(!palette.SetMapColorAdjustment({1, -0.2f, 1}), ());
+  TEST(palette.SetMapColorAdjustment({}), ());
+  checkUpload(100);
+}
+
 UNIT_TEST(ColorPaletteUploadingSingleRow)
 {
   TestColorPaletteFixture fixture(32, 16);

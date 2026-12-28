@@ -66,7 +66,7 @@ void PathTextShape::DrawPathTextPlain(ref_ptr<dp::GraphicsContext> context, ref_
   ASSERT(!m_context->GetOffsets().empty(), ());
 
   dp::TextureManager::ColorRegion color;
-  textures->GetColorRegion(m_params.m_textFont.m_color, color);
+  textures->GetColorRegion(m_params.m_textFont.m_color, color, true /* mapColor */);
 
   auto state = CreateRenderState(gpu::Program::Text, DepthLayer::OverlayLayer);
   state.SetProgram3d(gpu::Program::TextBillboard);
@@ -99,8 +99,8 @@ void PathTextShape::DrawPathTextOutlined(ref_ptr<dp::GraphicsContext> context, r
 
   dp::TextureManager::ColorRegion color;
   dp::TextureManager::ColorRegion outline;
-  textures->GetColorRegion(m_params.m_textFont.m_color, color);
-  textures->GetColorRegion(m_params.m_textFont.m_outlineColor, outline);
+  textures->GetColorRegion(m_params.m_textFont.m_color, color, true /* mapColor */);
+  textures->GetColorRegion(m_params.m_textFont.m_outlineColor, outline, true /* mapColor */);
 
   auto state = CreateRenderState(gpu::Program::TextOutlined, DepthLayer::OverlayLayer);
   state.SetProgram3d(gpu::Program::TextOutlinedBillboard);

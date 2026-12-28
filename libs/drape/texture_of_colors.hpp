@@ -13,10 +13,11 @@ namespace dp
 class ColorKey : public Texture::Key
 {
 public:
-  explicit ColorKey(Color color) : Texture::Key(), m_color(color) {}
+  explicit ColorKey(Color color, bool mapColor = true) : m_color(color), m_mapColor(mapColor) {}
   virtual Texture::ResourceType GetType() const { return Texture::ResourceType::Color; }
 
   Color m_color;
+  bool m_mapColor;
 };
 
 class ColorResourceInfo : public Texture::ResourceInfo
@@ -39,6 +40,8 @@ public:
   /// @return false if the atlas is full (caller should fall back to a single color).
   bool ReserveStrip(RainbowColors const & colors, m2::PointF & firstCenter, m2::PointF & lastCenter);
 
+  // Render thread only. Reuse the same UVs for all existing geometry.
+  bool SetMapColorAdjustment(MapColorAdjustment const & adjustment);
   void UploadResources(ref_ptr<dp::GraphicsContext> context, ref_ptr<Texture> texture);
 
 private:
@@ -48,6 +51,7 @@ private:
   {
     m2::RectU m_rect;
     Color m_color;
+    bool m_mapColor = true;
   };
 
   struct StripInfo
@@ -56,10 +60,13 @@ private:
     m2::PointF m_lastCenter;
   };
 
+  // Overlays may use the very same RGBA values as the map.
+  TPalette m_overlayPalette;
   TPalette m_palette;
   TPalette m_predefinedPalette;
   std::map<RainbowColors, StripInfo> m_stripCache;
-  // We have > 400 colors, no need to use buffer_vector here.
+  MapColorAdjustment m_adjustment;
+  bool m_reupload = false;
   std::vector<PendingColor> m_nodes;
   std::vector<PendingColor> m_pendingNodes;
   m2::PointU m_textureSize;
@@ -79,6 +86,11 @@ public:
     TBase::DynamicTextureParams params{size, TextureFormat::RGBA8, TextureFilter::Nearest,
                                        false /* m_usePixelBuffer */};
     TBase::Init(allocator, make_ref(&m_palette), params);
+  }
+
+  bool SetMapColorAdjustment(MapColorAdjustment const & adjustment)
+  {
+    return m_palette.SetMapColorAdjustment(adjustment);
   }
 
   void ReserveColor(dp::Color const & color);

@@ -18,13 +18,14 @@ ColorPalette::ColorPalette(m2::PointU const & canvasSize) : m_textureSize(canvas
 
 ref_ptr<Texture::ResourceInfo> ColorPalette::ReserveResource(bool predefined, ColorKey const & key, bool & newResource)
 {
-  TPalette & palette = predefined ? m_predefinedPalette : m_palette;
+  TPalette & palette = predefined ? m_predefinedPalette : (key.m_mapColor ? m_palette : m_overlayPalette);
   auto itm = palette.find(key.m_color);
   newResource = (itm == palette.end());
   if (newResource)
   {
     PendingColor pendingColor;
     pendingColor.m_color = key.m_color;
+    pendingColor.m_mapColor = key.m_mapColor;
     pendingColor.m_rect = m2::RectU(m_cursor.x, m_cursor.y, m_cursor.x + kResourceSize, m_cursor.y + kResourceSize);
     {
       std::lock_guard<std::mutex> g(m_lock);
@@ -56,7 +57,7 @@ ref_ptr<Texture::ResourceInfo> ColorPalette::ReserveResource(bool predefined, Co
 ref_ptr<Texture::ResourceInfo> ColorPalette::MapResource(ColorKey const & key, bool & newResource)
 {
   auto itm = m_predefinedPalette.find(key.m_color);
-  if (itm != m_predefinedPalette.end())
+  if (key.m_mapColor && itm != m_predefinedPalette.end())
   {
     newResource = false;
     return make_ref(&itm->second);
@@ -66,40 +67,35 @@ ref_ptr<Texture::ResourceInfo> ColorPalette::MapResource(ColorKey const & key, b
   return ReserveResource(false /* predefined */, key, newResource);
 }
 
+bool ColorPalette::SetMapColorAdjustment(MapColorAdjustment const & adjustment)
+{
+  if (m_adjustment == adjustment)
+    return false;
+
+  m_adjustment = adjustment;
+  m_reupload = true;
+  return true;
+}
+
 void ColorPalette::UploadResources(ref_ptr<dp::GraphicsContext> context, ref_ptr<Texture> texture)
 {
   ASSERT(texture->GetFormat() == dp::TextureFormat::RGBA8, ());
-  bool const hasPartialTextureUpdate = context->HasPartialTextureUpdates();
+  bool const hasPartialTextureUpdate = context->HasPartialTextureUpdates() && !m_reupload;
 
-  std::vector<PendingColor> pendingNodes;
+  std::vector<PendingColor> newNodes;
   {
     std::lock_guard<std::mutex> g(m_lock);
-    if (m_pendingNodes.empty())
+    if (m_pendingNodes.empty() && !m_reupload)
       return;
-
-    if (hasPartialTextureUpdate)
-    {
-      pendingNodes.swap(m_pendingNodes);
-    }
-    else
-    {
-      // Store all colors in m_nodes, because we should update *whole* texture, if partial update is not available.
-      m_nodes.insert(m_nodes.end(), m_pendingNodes.begin(), m_pendingNodes.end());
-      m_pendingNodes.clear();
-      pendingNodes = m_nodes;
-    }
+    newNodes.swap(m_pendingNodes);
   }
 
-  if (!hasPartialTextureUpdate)
-  {
-    PendingColor lastPendingColor = pendingNodes.back();
-    lastPendingColor.m_color = Color::Transparent();
-    while (lastPendingColor.m_rect.maxX() < m_textureSize.x)
-    {
-      lastPendingColor.m_rect.Offset(kResourceSize, 0);
-      pendingNodes.push_back(lastPendingColor);
-    }
-  }
+  // Keep the original colors on both backends so slider changes never compound.
+  m_reupload = false;
+  m_nodes.insert(m_nodes.end(), newNodes.begin(), newNodes.end());
+  auto const & pendingNodes = hasPartialTextureUpdate ? newNodes : m_nodes;
+  if (pendingNodes.empty())
+    return;
 
   buffer_vector<size_t, 4> ranges;
   ranges.push_back(0);
@@ -130,7 +126,7 @@ void ColorPalette::UploadResources(ref_ptr<dp::GraphicsContext> context, ref_ptr
     m2::RectU const & endRect = pendingNodes[endRange - 1].m_rect;
 
     m2::RectU uploadRect;
-    if (startRect.minY() == endRect.minY() && startRect.maxY() == endRect.maxY())
+    if (hasPartialTextureUpdate && startRect.minY() == endRect.minY())
     {
       uploadRect = m2::RectU(startRect.minX(), startRect.minY(), endRect.maxX(), endRect.maxY());
     }
@@ -160,10 +156,11 @@ void ColorPalette::UploadResources(ref_ptr<dp::GraphicsContext> context, ref_ptr
       uint32_t const localY = c.m_rect.minY() - originY;
       size_t const blockOffset = localY * byteStride + localX * kBytesPerPixel;
 
-      uint8_t const red = c.m_color.GetRed();
-      uint8_t const green = c.m_color.GetGreen();
-      uint8_t const blue = c.m_color.GetBlue();
-      uint8_t const alpha = c.m_color.GetAlpha();
+      Color const color = c.m_mapColor ? m_adjustment.Apply(c.m_color) : c.m_color;
+      uint8_t const red = color.GetRed();
+      uint8_t const green = color.GetGreen();
+      uint8_t const blue = color.GetBlue();
+      uint8_t const alpha = color.GetAlpha();
 
       for (size_t row = 0; row < kResourceSize; row++)
       {

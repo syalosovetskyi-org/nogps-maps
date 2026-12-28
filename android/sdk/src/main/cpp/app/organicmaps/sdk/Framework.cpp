@@ -257,6 +257,8 @@ bool Framework::CreateDrapeEngine(JNIEnv * env, jobject jSurface, int densityDpi
     m_work.CreateDrapeEngine(make_ref(m_vulkanContextFactory), std::move(p));
   else
     m_work.CreateDrapeEngine(make_ref(m_oglContextFactory), std::move(p));
+  if (m_mapColorAdjustment != dp::MapColorAdjustment{})
+    SetMapColorAdjustment(m_mapColorAdjustment);
   m_work.EnterForeground();
 
   return true;
@@ -416,6 +418,22 @@ void Framework::ResumeSurfaceRendering()
       factory->SetPresentAvailable(true);
   }
   LOG(LINFO, ("Resume surface rendering."));
+}
+
+void Framework::SetMapColorAdjustment(dp::MapColorAdjustment const & adjustment)
+{
+  m_mapColorAdjustment = adjustment;
+  auto const engine = m_work.GetDrapeEngine();
+  if (engine == nullptr)
+    return;  // Applied when the first surface is created.
+
+  auto const api = engine->GetApiVersion();
+  if (api != dp::ApiVersion::OpenGLES3 && api != dp::ApiVersion::Vulkan)
+  {
+    LOG(LWARNING, ("Map color adjustment is unsupported on", api));
+    return;
+  }
+  engine->SetMapColorAdjustment(adjustment);
 }
 
 void Framework::SetMapStyle(MapStyle mapStyle)
