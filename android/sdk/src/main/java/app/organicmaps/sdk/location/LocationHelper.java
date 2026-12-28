@@ -88,6 +88,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
   private long mInterval;
   private boolean mInFirstRun;
   private boolean mActive;
+  private final boolean mHeadUnit;
   // The system location is stopped while the car is followed by the ELM327 adapter in the background.
   private boolean mSystemLocationPaused;
   private final Handler mHandler;
@@ -96,6 +97,29 @@ public class LocationHelper implements BaseLocationProvider.Listener
   private final ObserverList<NoGpsListener> mNoGpsListeners = new ObserverList<>();
   @NonNull
   private final MotionSensors mMotionSensors;
+
+  public interface LocalSensors
+  {
+    void onImu(long ns, float[] gyro, float[] accel);
+    void onFix(@NonNull Location location);
+  }
+
+  @UiThread
+  public void setLocalSensorsListener(@Nullable LocalSensors listener)
+  {
+    mMotionSensors.mListener = listener;
+  }
+
+  public boolean hasGyroscope()
+  {
+    return mMotionSensors.gyroscope() != null;
+  }
+
+  public boolean hasRecentImu()
+  {
+    return mMotionSensors.hasRecentImu();
+  }
+
   @NonNull
   private final Elm327Transport mElm327 = new Elm327Transport();
   @NonNull
@@ -157,7 +181,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
     {
       // The car speed comes through NoGps.External: the own adapter is not used. The source state shows the speed
       // from outside while it comes, see PhoneMotion::GetState.
-      if (NoGps.External.isEnabled())
+      if (NoGps.External.usesExternalSpeed())
       {
         Logger.w(TAG, "ELM327 " + address + " is not connected: the car speed is external");
         return;
@@ -168,7 +192,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
     @Override
     public void elm327Write(@NonNull byte[] data)
     {
-      if (NoGps.External.isEnabled())
+      if (NoGps.External.usesExternalSpeed())
         return;
       mElm327.write(data);
     }
@@ -176,7 +200,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
     @Override
     public void elm327Close()
     {
-      if (NoGps.External.isEnabled())
+      if (NoGps.External.usesExternalSpeed())
         return;
       mElm327.close();
     }
@@ -249,9 +273,16 @@ public class LocationHelper implements BaseLocationProvider.Listener
 
   public LocationHelper(@NonNull Context context, @NonNull SensorHelper sensorHelper)
   {
+    this(context, sensorHelper, false);
+  }
+
+  public LocationHelper(@NonNull Context context, @NonNull SensorHelper sensorHelper, boolean headUnit)
+  {
+    mHeadUnit = headUnit;
     mContext = context;
     mSensorHelper = sensorHelper;
-    mLocationProvider = mLocationProviderFactory.getProvider(mContext, this);
+    mLocationProvider = headUnit ? new AndroidNativeProvider(context, this)
+                                 : mLocationProviderFactory.getProvider(mContext, this);
     mHandler = new Handler(Looper.getMainLooper());
     mMotionSensors = new MotionSensors(context);
     mMockShare = new MockLocationShare(context);
@@ -470,6 +501,9 @@ public class LocationHelper implements BaseLocationProvider.Listener
   @Override
   public void onLocationChanged(@NonNull Location location)
   {
+    // A provider callback already queued when the link took over.
+    if (NoGps.External.isEnabled())
+      return;
     // Not logged: every second, the trip log of the core has the positions while the car moves.
     if (!isActive())
     {
@@ -483,6 +517,8 @@ public class LocationHelper implements BaseLocationProvider.Listener
     if (!LocationManager.NETWORK_PROVIDER.equals(location.getProvider()))
       mLastPlatformLocation = location;
     NoGps.onLocation(location, false /* lastKnownNetwork */);
+    if (mMotionSensors.mListener != null)
+      mMotionSensors.mListener.onFix(location);
   }
 
   // Used by GoogleFusedLocationProvider.
@@ -491,6 +527,9 @@ public class LocationHelper implements BaseLocationProvider.Listener
   @UiThread
   public void onLocationResolutionRequired(@NonNull PendingIntent pendingIntent)
   {
+    // A provider callback already queued when the link took over.
+    if (NoGps.External.isEnabled())
+      return;
     Logger.d(TAG);
 
     if (!isActive())
@@ -515,6 +554,9 @@ public class LocationHelper implements BaseLocationProvider.Listener
   @UiThread
   public void onFusedLocationUnsupported()
   {
+    // A provider callback already queued when the link took over.
+    if (NoGps.External.isEnabled())
+      return;
     // Try to downgrade to the native provider first and restart the service before notifying the user.
     Logger.d(TAG, "provider = " + mLocationProvider.getClass().getSimpleName() + " is not supported,"
                       + " downgrading to use native provider");
@@ -590,9 +632,18 @@ public class LocationHelper implements BaseLocationProvider.Listener
   @UiThread
   public void onLocationDisabled()
   {
+    // A provider callback already queued when the link took over.
+    if (NoGps.External.isEnabled())
+      return;
     Logger.d(TAG, "provider = " + mLocationProvider.getClass().getSimpleName()
                       + " settings = " + LocationUtils.areLocationServicesTurnedOn(mContext));
 
+    if (mHeadUnit || NoGps.getStatus().inertialEnabled)
+    {
+      Logger.i(TAG, "No system location, keeping the inertial sensors active");
+      pauseSystemLocation();
+      return;
+    }
     stop();
     LocationState.nativeOnLocationError(LocationState.ERROR_GPS_OFF);
 
@@ -690,7 +741,8 @@ public class LocationHelper implements BaseLocationProvider.Listener
     }
 
     Logger.i(TAG);
-    checkForAgpsUpdates();
+    if (!mHeadUnit)
+      checkForAgpsUpdates();
 
     if (LocationUtils.checkFineLocationPermission(mContext))
       mSensorHelper.start();
@@ -711,6 +763,29 @@ public class LocationHelper implements BaseLocationProvider.Listener
     requestStartPosition();
   }
 
+  /** A manually placed mark and OBD need no system location. */
+  @UiThread
+  public void startInertialOnly()
+  {
+    if (isActive())
+      return;
+    Logger.i(TAG, "Starting inertial sensors without system location");
+    mActive = true;
+    mSystemLocationPaused = true;
+    mInterval = calcLocationUpdatesInterval();
+    NoGps.nativeStart();
+  }
+
+  /** Restart the local sources after the peer stops sending, including when Android location is denied. */
+  @UiThread
+  public void startLocal()
+  {
+    if (LocationUtils.checkLocationPermission(mContext))
+      start();
+    else if (NoGps.getStatus().inertialEnabled)
+      startInertialOnly();
+  }
+
   /**
    * Starts the navigation without GPS on the sensors of another device, see {@link NoGps.External}: no system
    * location, no compass, no motion sensors of this device. Needs no location permission.
@@ -726,6 +801,14 @@ public class LocationHelper implements BaseLocationProvider.Listener
       return;
     }
     Logger.i(TAG, "NonGPS Maps " + NoGps.getFullVersion() + ", external sensors");
+    mLastPlatformLocation = null;
+    mSatellites = null;
+    if (mStartLocation != null)
+    {
+      mSavedLocation = null;
+      mMyPosition = null;
+      finishStartPosition();
+    }
     mActive = true;
     NoGps.nativeStart();
   }
@@ -800,6 +883,9 @@ public class LocationHelper implements BaseLocationProvider.Listener
     Logger.i(TAG);
     mSystemLocationPaused = false;
     mMockShare.setGpsHeard(true);
+    mMockShare.start();
+    if (LocationUtils.checkFineLocationPermission(mContext))
+      mSensorHelper.start();
     mLocationProvider.start(mInterval);
     mHandler.postDelayed(mLocationTimeoutRunnable, LOCATION_UPDATE_TIMEOUT_MS);
     subscribeToGnssStatusUpdates();
@@ -820,14 +906,14 @@ public class LocationHelper implements BaseLocationProvider.Listener
       Logger.d(TAG, "Engine is not created yet.");
       return;
     }
-    else if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
+    else if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION && !NoGps.getStatus().inertialEnabled)
     {
       Logger.i(TAG, "Location updates are stopped by the user manually.");
       return;
     }
     else if (!LocationUtils.checkLocationPermission(mContext))
     {
-      Logger.i(TAG, "Permissions ACCESS_FINE_LOCATION and ACCESS_COARSE_LOCATION are not granted");
+      startLocal();
       return;
     }
 
@@ -861,7 +947,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
   {
     // Subscribe to the low-level GNSS status to keep the green dot location indicator always firing.
     // https://github.com/organicmaps/organicmaps/issues/5999#issuecomment-1793713369
-    if (!LocationUtils.checkFineLocationPermission(mContext))
+    if (!LocationUtils.checkFineLocationPermission(mContext) || mHeadUnit)
       return;
     final LocationManager locationManager = (LocationManager) mContext.getSystemService(Context.LOCATION_SERVICE);
     LocationManagerCompat.registerGnssStatusCallback(locationManager, ContextCompat.getMainExecutor(mContext),
@@ -906,9 +992,14 @@ public class LocationHelper implements BaseLocationProvider.Listener
     }
   }
 
+  public boolean isHeadUnit()
+  {
+    return mHeadUnit;
+  }
+
   public boolean isGmsLocationProviderAvailable()
   {
-    return mLocationProviderFactory.isGmsLocationProviderAvailable(mContext);
+    return !mHeadUnit && mLocationProviderFactory.isGmsLocationProviderAvailable(mContext);
   }
 
   /**

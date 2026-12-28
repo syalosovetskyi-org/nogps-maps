@@ -87,6 +87,8 @@ struct Status
   std::string m_deviceName;
   // -1 if unknown.
   int m_speedKmh = -1;
+  // Monotonic time of the OBD sample. Forwarding it must not make old speed fresh again.
+  int64_t m_speedTimeMs = -1;
   double m_speedScale = 1;
   int m_speedTableRanges = 0;
   // The rough table learned from the roads is used while GPS has measured no range.
@@ -381,6 +383,8 @@ private:
     int64_t m_timeMs = 0;
   };
   std::optional<Compass> m_compass;
+  std::optional<int64_t> m_lastGyroMs;
+  std::optional<int64_t> m_lastAccelMs;
   // After the manual mode the next real position must replace the manual one, even if it is less accurate.
   bool m_acceptNextLocation = false;
   // The source of the last position passed to the core, used to check the route when the source changes.
