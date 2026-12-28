@@ -152,7 +152,7 @@ public class StatusBar
         if (status.startKind != null)
           yield context.getString(getStartWord(status.startKind));
         // Without the permission there is no position at all: the user should know why.
-        yield LocationUtils.checkLocationPermission(context) ? "—"
+        yield NoGps.External.isEnabled() || LocationUtils.checkLocationPermission(context) ? "—"
                                                               : context.getString(R.string.nogps_bar_no_location_access);
       }
     };
@@ -324,7 +324,8 @@ public class StatusBar
 
   public static boolean isGpsOffByOs(@NonNull Context context)
   {
-    return !LocationUtils.checkFineLocationPermission(context) || !LocationUtils.areLocationServicesTurnedOn(context);
+    return !NoGps.External.isEnabled()
+        && (!LocationUtils.checkFineLocationPermission(context) || !LocationUtils.areLocationServicesTurnedOn(context));
   }
 
   /**

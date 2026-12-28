@@ -81,6 +81,8 @@ void Engine::Start()
   m_tripLoggedMs.reset();
   m_tripEverySecondMs.reset();
   m_startTimeMs = m_clock.NowMs();
+  m_lastGyroMs.reset();
+  m_lastAccelMs.reset();
   if (m_spoofingDetector.GetPhantomsCount() == 0)
     m_spoofingDetector.DeserializePhantoms(m_storage.Get<std::string>(Storage::kWrongNetworkPoints, ""));
   RestoreTrustedPosition();
@@ -118,13 +120,29 @@ void Engine::OnCompass(double headingDeg, double accuracyDeg)
 void Engine::OnFix(Fix const & location)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
+  auto const logFix = [&](char const * decision)
+  {
+    LOG(LINFO, ("FIX", DebugPrint(location.m_provider), location.m_position, "acc=", location.m_accuracyM, "ageMs=",
+                AgeMs(location), decision));
+  };
   if (!m_active)
   {
-    LOG(LWARNING, ("Not active, ignoring", DebugPrint(location.m_provider), location.m_position));
+    logFix("drop: inactive");
     return;
   }
 
-  bool const isNetwork = location.m_provider == Provider::Network;
+  bool const isNetwork = SourceOf(location) == PositionSource::Network;
+  // Cached fixes must not change either the shown position or the spoofing detector's trusted reference.
+  if (AgeMs(location) < 0 || AgeMs(location) > (isNetwork ? kNetworkStatusMaxAgeMs : kGpsMaxAgeMs))
+  {
+    logFix("drop: stale or future");
+    return;
+  }
+  if (!IsAccuracySatisfied(location))
+  {
+    logFix("drop: accuracy");
+    return;
+  }
   if (location.m_provider == Provider::Gps)
     m_rawGps = location;
   else if (location.m_provider == Provider::Fused)
@@ -143,7 +161,7 @@ void Engine::OnFix(Fix const & location)
     }
     if (!accepted)
     {
-      LOG(LWARNING, ("The network location jumps away, ignoring it =", location.m_position, location.m_accuracyM));
+      logFix("drop: network jump or phantom");
       return;
     }
     m_networkLocation = location;
@@ -169,13 +187,14 @@ void Engine::OnFix(Fix const & location)
     // The user sees how GPS works though the car does not follow it.
     if (trusted)
       TrackWorkingGps(location);
+    logFix("drop: GPS disabled");
     return;
   }
 
   if (!trusted)
   {
     m_gpsReturnDetector.Reset();
-    LOG(LWARNING, ("Untrusted location =", location.m_position, location.m_accuracyM));
+    logFix("drop: spoofing detector");
     return;
   }
 
@@ -186,7 +205,7 @@ void Engine::OnFix(Fix const & location)
   if (m_lastTrustedGpsTimeMs && location.m_timeMs == *m_lastTrustedGpsTimeMs &&
       SourceOf(location) == PositionSource::Gps)
   {
-    LOG(LDEBUG, ("The same position again", location.m_position));
+    logFix("drop: duplicate GPS");
     return;
   }
 
@@ -207,12 +226,14 @@ void Engine::OnFix(Fix const & location)
       EnterManualModeByItself("GPS has left the roads, location = " + DebugPrint(location.m_position));
     else
       LOG(LWARNING, ("GPS is off the roads, location =", location.m_position));
+    logFix("drop: off road");
     return;
   }
   m_offRoadGpsCount = 0;
   if (!m_manualMode && goodGps && ContradictsInertial(location))
   {
     EnterManualModeByItself("GPS contradicts the inertial position, location = " + DebugPrint(location.m_position));
+    logFix("drop: contradicts inertial");
     return;
   }
   if (!m_manualMode && goodGps)
@@ -231,8 +252,7 @@ void Engine::OnFix(Fix const & location)
 
   if (m_manualMode)
   {
-    if (IsCarMoving())
-      LOG(LDEBUG, ("Manual mode is on, ignoring", location.m_position));
+    logFix("reference only: manual mode");
     return;
   }
 
@@ -240,19 +260,13 @@ void Engine::OnFix(Fix const & location)
   // while navigating they would throw the car off the route, so only GPS and dead reckoning are used.
   if (isNetwork && m_savedLocation && m_map.IsNavigating())
   {
-    LOG(LDEBUG, ("Navigating, ignoring the network location", location.m_position));
+    logFix("reference only: network while navigating");
     return;
   }
 
   if (isNetwork && IsInertialActive())
   {
-    LOG(LDEBUG, ("Inertial navigation is more accurate than", location.m_position));
-    return;
-  }
-
-  if (!IsAccuracySatisfied(location))
-  {
-    LOG(LWARNING, ("Unsatisfied accuracy for", location.m_position));
+    logFix("reference only: inertial active");
     return;
   }
 
@@ -260,7 +274,7 @@ void Engine::OnFix(Fix const & location)
   if (m_savedLocation && !(spoofed && isNetwork) && !m_acceptNextLocation &&
       !IsBetterThanLast(location, *m_savedLocation))
   {
-    LOG(LDEBUG, ("The new", location.m_position, "is worse than the last", m_savedLocation->m_position));
+    logFix("drop: worse than last");
     return;
   }
 
@@ -280,27 +294,45 @@ void Engine::OnFix(Fix const & location)
     RebuildRouteIfOffRoute(location);
   m_lastPositionSource = source;
 
+  logFix("accept: shown");
   NotifyLocationUpdated();
 }
 
 void Engine::OnLastKnownNetworkFix(Fix const & fix)
 {
+  if (AgeMs(fix) < 0 || AgeMs(fix) > GpsSpoofingDetector::kNetworkMaxAgeMs)
+  {
+    LOG(LINFO, ("FIX last known network drop: stale or future, ageMs=", AgeMs(fix)));
+    return;
+  }
   // The first GPS positions are verified too, a fresh network position may come only several seconds later.
   if (m_networkLocation)
+  {
+    LOG(LINFO, ("FIX last known network drop: already have network"));
     return;
+  }
   LOG(LINFO, ("Last known network location =", fix.m_position, fix.m_accuracyM));
   if (m_spoofingDetector.OnNetworkPosition(fix.m_position, fix.m_accuracyM, fix.m_timeMs))
+  {
     m_networkLocation = fix;
+    LOG(LINFO, ("FIX last known network reference only: bootstrap"));
+  }
+  else
+  {
+    LOG(LINFO, ("FIX last known network drop: network jump or phantom"));
+  }
 }
 
 void Engine::OnGyro(int64_t timestampNs, double x, double y, double z)
 {
+  m_lastGyroMs = timestampNs / 1'000'000;
   if (m_inertial)
     m_inertial->OnGyro(timestampNs, {x, y, z});
 }
 
 void Engine::OnAccel(int64_t timestampNs, double x, double y, double z)
 {
+  m_lastAccelMs = timestampNs / 1'000'000;
   if (m_inertial)
     m_inertial->OnAccel(timestampNs, {x, y, z});
 }
@@ -426,7 +458,7 @@ bool Engine::ContradictsInertial(Fix const & gps) const
 {
   // GPS jumping away from the inertial position that has followed it is spoofed or broken: a car can't do that. It
   // is noticed at once, long before the spoofing detector notices it.
-  if (!m_inertial || !m_inertial->IsReady() || MsSince(m_lastTrustedGpsMs) > kGpsFreshMs)
+  if (!m_inertial || !m_inertial->CanCheckGps() || MsSince(m_lastTrustedGpsMs) > kGpsFreshMs)
     return false;
   auto const inertial = m_inertial->GetLocation();
   return inertial && Distance(inertial->m_position, gps.m_position) > kMaxGpsInertialDiffM + gps.m_accuracyM;
@@ -435,7 +467,7 @@ bool Engine::ContradictsInertial(Fix const & gps) const
 bool Engine::IsOffRoadWhileDriving(Fix const & gps)
 {
   // A car is always on a road, GPS away from the roads while the car drives is led away by a spoofer.
-  if (!m_map.IsNavigating() && (!m_inertial || !m_inertial->IsReady()))
+  if (!m_map.IsNavigating() && (!m_inertial || !m_inertial->CanCheckGps()))
     return false;
   // A slow car may be in a yard or a parking lot that is not on the map.
   if (!gps.m_speedMps || *gps.m_speedMps < kOffRoadMinSpeedMps)
@@ -463,7 +495,8 @@ void Engine::EnterManualModeByItself(std::string const & reason)
   // The car is where it was shown until the user moves it: on the road there, or where GPS has left it if
   // there is no road. The inertial navigation has moved the car on since, it continues from there.
   bool const inertialReady = m_inertial && m_inertial->IsReady();
-  if (last && !inertialReady && !SetManualLocation(last->m_position) && SourceOf(*last) == PositionSource::Gps)
+  if (last && !inertialReady && !SetManualLocation(last->m_position, false /* byUser */) &&
+      SourceOf(*last) == PositionSource::Gps)
   {
     Fix location = *last;
     location.m_provider = Provider::Manual;
@@ -523,9 +556,9 @@ void Engine::CheckMotionSourceStopped()
 
 void Engine::CheckNotCalibrated()
 {
-  // The car speed comes, but the gyroscope is not calibrated: the position set by the user stands still while the car drives, and the user would not know why.
+  // Warn when missing calibration stops the mark. External sensors can follow turns before the first stop.
   bool driving = false;
-  if (m_inertial && IsInertialNavigationEnabled() && m_manualMode &&
+  if (m_inertial && IsInertialNavigationEnabled() && m_manualMode && !m_inertial->HasRotation() &&
       m_inertial->GetSourceState() == SourceState::Connected && m_inertial->GetSpeedKmh() >= kNotCalibratedSpeedKmh)
   {
     auto const calibration = m_inertial->GetCalibrationState();
@@ -595,6 +628,7 @@ void Engine::SaveTrustedPosition()
   std::snprintf(buf, sizeof(buf), "%.7f,%.7f,%lld", trusted->m_position.m_lat, trusted->m_position.m_lon,
                 static_cast<long long>(unixTimeMs));
   m_storage.Set(Storage::kLastTrusted, std::string(buf));
+  LOG(LINFO, ("Trusted reference saved =", buf));
 }
 
 void Engine::RestoreTrustedPosition()
@@ -723,7 +757,7 @@ void Engine::SetInertialNavigationEnabled(bool enabled)
 
 void Engine::SetElm327Address(std::string const & address)
 {
-  LOG(LINFO, ("address =", address));
+  LOG(LINFO, ("ELM327 configured =", !address.empty()));
   m_storage.Set(Storage::kElm327Address, address);
   if (IsInertialNavigationEnabled() && m_inertial)
     m_inertial->Start();
@@ -1052,14 +1086,14 @@ void Engine::SetManualMode(bool enabled)
   Notify(Event::ManualModeChanged);
 }
 
-bool Engine::SetManualLocation(ms::LatLon const & position)
+bool Engine::SetManualLocation(ms::LatLon const & position, bool byUser)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   CHECK(m_manualMode, ("Manual mode is off"));
   auto const road = FindMarkRoad(position);
   if (!road)
     return false;
-  PutMark(position, *road);
+  PutMark(position, *road, byUser);
   return true;
 }
 
@@ -1082,7 +1116,7 @@ bool Engine::PlaceMarkByTap(ms::LatLon const & position)
   }
   // GPS may work: the mark tells that it is wrong, as the manual mode turned on by the user did.
   SetManualMode(true);
-  PutMark(position, *road);
+  PutMark(position, *road, true /* byUser */);
   m_markByTap = false;
   return true;
 }
@@ -1110,7 +1144,7 @@ std::optional<RoadPoint> Engine::FindMarkRoad(ms::LatLon const & position)
   return road;
 }
 
-void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road)
+void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road, bool byUser)
 {
   Fix location;
   location.m_provider = Provider::Manual;
@@ -1131,7 +1165,7 @@ void Engine::PutMark(ms::LatLon const & position, RoadPoint const & road)
   // The mark looks along the road whatever the gyroscope has counted. A heading kept 18 degrees aside of the road
   // has drawn the car across it on October 10, and no tap could put it right.
   if (m_inertial)
-    m_inertial->SetMarkOnRoad(road.m_point, road.m_bearingDeg);
+    m_inertial->SetMarkOnRoad(road.m_point, road.m_bearingDeg, byUser);
   ApplyManualLocation();
 }
 
@@ -1329,6 +1363,8 @@ Status Engine::GetStatus()
     status.m_sourceState = m_inertial->GetSourceState();
     status.m_deviceName = m_inertial->GetDeviceName();
     status.m_speedKmh = m_inertial->GetSpeedKmh();
+    if (status.m_speedKmh >= 0)
+      status.m_speedTimeMs = m_inertial->GetSpeedTimeMs();
     status.m_speedScale = m_inertial->GetSpeedScale();
     status.m_speedTableRanges = m_inertial->GetSpeedTableRanges();
     status.m_roughSpeedTableRanges = m_inertial->GetRoughSpeedTableRanges();
@@ -1463,6 +1499,8 @@ std::string Engine::GetTripLine()
     line += " markAge=" + FormatSeconds(MsSince(m_manualSetTimeMs));
   if (m_inertial && IsInertialNavigationEnabled())
   {
+    line += " gyroAge=" + (m_lastGyroMs ? FormatSeconds(MsSince(m_lastGyroMs)) : "-");
+    line += " accelAge=" + (m_lastAccelMs ? FormatSeconds(MsSince(m_lastAccelMs)) : "-");
     line += " obd=" + DebugPrint(m_inertial->GetSourceState()) + " speed=" + std::to_string(m_inertial->GetSpeedKmh());
     // How old the speed is, milliseconds: the car is asked for it a few times a second.
     line += " sage=" + std::to_string(m_inertial->GetSpeedAgeMs());
@@ -1544,6 +1582,7 @@ std::string Engine::GetTripLine()
 
 void Engine::Notify(Event event)
 {
+  LOG(LINFO, ("Event", DebugPrint(event)));
   m_delegate.OnEvent(event);
 }
 

@@ -115,6 +115,24 @@ UNIT_TEST(NoGps_Elm327Session_ReconnectsWithoutCarData)
   TEST_EQUAL(session.GetState(), SourceState::Connecting, ());
 }
 
+UNIT_TEST(NoGps_Elm327Session_NoReplyToSpeedRequest)
+{
+  TestClock clock;
+  TestDelegate delegate;
+  SpeedRecorder listener;
+  Elm327Session session(delegate, clock, clock, "OBD", listener);
+  session.Start();
+  InitElm327(clock, delegate, session);
+  TEST_EQUAL(delegate.m_elm327Writes.back(), "010D\r", ());
+  clock.Advance(Elm327Session::kFirstResponseTimeoutMs - 1);
+  TEST_EQUAL(session.GetState(), SourceState::NoCarData, ());
+  clock.Advance(1);
+  TEST_EQUAL(session.GetState(), SourceState::Disconnected, ());
+  TEST(listener.m_speeds.empty(), ());
+  clock.Advance(Elm327Session::kReconnectDelayMs);
+  TEST_EQUAL(delegate.m_elm327Connects.size(), 2, ());
+}
+
 UNIT_TEST(NoGps_Elm327Session_NoAdapterOnTimeout)
 {
   TestClock clock;
@@ -203,6 +221,55 @@ UNIT_TEST(NoGps_PhoneMotion_CalibrationFailsWhileDriving)
   }
   TEST_EQUAL(phone.GetCalibrationState(), CalibrationState::FailedMoving, ());
   TEST(!phone.IsCalibrated(), ());
+}
+
+UNIT_TEST(NoGps_PhoneMotion_ExternalTurnsBeforeCalibration)
+{
+  TestClock clock;
+  TestDelegate delegate;
+  MotionRecorder listener;
+  PhoneMotion phone(delegate, clock, clock, {} /* elm327Address */, listener);
+  phone.Start();
+  // Up is partly along two negative axes. A steady turn must not be learned as a gyroscope bias.
+  Vec3 const up = {-6, 0, -8};
+  auto const second = [&](Vec3 const & accel, double yawRateDegS)
+  {
+    double const rate = math::DegToRad(yawRateDegS);
+    for (int i = 0; i < 50; ++i)
+    {
+      clock.Advance(20);
+      phone.OnAccel(accel);
+      phone.OnGyro(clock.NowMs() * 1'000'000, {0.6 * rate, 0, 0.8 * rate});
+    }
+  };
+  second(up, 10);
+  TEST(!phone.HasRotation(), ());
+  phone.OnExternalSpeed(78, clock.NowMs());
+  second({0, 0, 0}, 10);
+  TEST(!phone.HasRotation(), ());
+  phone.OnExternalSpeed(78, clock.NowMs());
+  second(up, 10);
+  TEST(phone.HasRotation(), ());
+  double const before = listener.m_yawDeg;
+  phone.OnExternalSpeed(78, clock.NowMs());
+  second(up, 10);
+  TEST_ALMOST_EQUAL_ABS(listener.m_yawDeg - before, 10.0, 1e-6, ());
+  TEST(!phone.IsCalibrated(), ());
+  TEST_EQUAL(phone.GetCalibrationState(), CalibrationState::None, ());
+  clock.Advance(PhoneMotion::kSpeedStaleMs);
+  TEST(!phone.HasRotation(), ());
+
+  // A real stop measures the bias. It is subtracted on the next drive.
+  for (int i = 0; i < 9; ++i)
+  {
+    phone.OnExternalSpeed(0, clock.NowMs());
+    second(up, 0.2);
+  }
+  TEST_EQUAL(phone.GetCalibrationState(), CalibrationState::Done, ());
+  double const after = listener.m_yawDeg;
+  phone.OnExternalSpeed(78, clock.NowMs());
+  second(up, 10.2);
+  TEST_ALMOST_EQUAL_ABS(listener.m_yawDeg - after, 10.0, 1e-6, ());
 }
 
 UNIT_TEST(NoGps_PhoneMotion_ExternalSpeedConnectsTheSource)

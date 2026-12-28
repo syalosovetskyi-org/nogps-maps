@@ -87,6 +87,8 @@ struct Status
   std::string m_deviceName;
   // -1 if unknown.
   int m_speedKmh = -1;
+  // Monotonic time of the OBD sample. Forwarding it must not make old speed fresh again.
+  int64_t m_speedTimeMs = -1;
   double m_speedScale = 1;
   int m_speedTableRanges = 0;
   // The rough table learned from the roads is used while GPS has measured no range.
@@ -233,7 +235,7 @@ public:
   void SetManualMode(bool enabled);
   /// Puts the car on the road at the position, e.g. tapped on the map. Works only in the manual mode.
   /// \returns false if there is no road at the position: the car is always on a road.
-  bool SetManualLocation(ms::LatLon const & position);
+  bool SetManualLocation(ms::LatLon const & position, bool byUser = true);
   /// The next tap on the map shows where the car is, see PlaceMarkByTap(): the user has pressed the button for it.
   void SetMarkByTap(bool armed);
   bool IsMarkByTap() const { return m_markByTap; }
@@ -302,7 +304,7 @@ private:
                                           std::optional<Fix> const & turnedFrom);
   /// The road the car is put on by a mark at the position, nothing if there is none.
   std::optional<RoadPoint> FindMarkRoad(ms::LatLon const & position);
-  void PutMark(ms::LatLon const & position, RoadPoint const & road);
+  void PutMark(ms::LatLon const & position, RoadPoint const & road, bool byUser);
   void EnterManualModeByItself(std::string const & reason);
   void CheckGpsLost();
   void CheckMotionSourceStopped();
@@ -381,6 +383,8 @@ private:
     int64_t m_timeMs = 0;
   };
   std::optional<Compass> m_compass;
+  std::optional<int64_t> m_lastGyroMs;
+  std::optional<int64_t> m_lastAccelMs;
   // After the manual mode the next real position must replace the manual one, even if it is less accurate.
   bool m_acceptNextLocation = false;
   // The source of the last position passed to the core, used to check the route when the source changes.

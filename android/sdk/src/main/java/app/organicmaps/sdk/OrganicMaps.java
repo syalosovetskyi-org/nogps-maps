@@ -94,6 +94,12 @@ public final class OrganicMaps implements DefaultLifecycleObserver
   public OrganicMaps(@NonNull Context context, @NonNull String flavor, @NonNull String applicationId, int versionCode,
                      @NonNull String versionName)
   {
+    this(context, flavor, applicationId, versionCode, versionName, false);
+  }
+
+  public OrganicMaps(@NonNull Context context, @NonNull String flavor, @NonNull String applicationId, int versionCode,
+                     @NonNull String versionName, boolean headUnit)
+  {
     mFlavor = flavor;
     mVersionName = versionName;
     mContext = context.getApplicationContext();
@@ -117,7 +123,7 @@ public final class OrganicMaps implements DefaultLifecycleObserver
     Icon.loadDefaultIcons(mContext.getResources(), mContext.getPackageName());
 
     mSensorHelper = new SensorHelper(mContext);
-    mLocationHelper = new LocationHelper(mContext, mSensorHelper);
+    mLocationHelper = new LocationHelper(mContext, mSensorHelper, headUnit);
     mIsolinesManager = new IsolinesManager();
     mSubwayManager = new SubwayManager(mContext);
 

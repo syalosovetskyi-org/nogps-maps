@@ -163,6 +163,8 @@ public final class NoGps
     // -1 if unknown.
     @Keep
     public int speedKmh = -1;
+    @Keep
+    public long speedTimeMs = -1;
     // The limit of the road the mark is on, the way it goes, in km/h: 0 if there is none, -1 if unknown.
     @Keep
     public int speedLimitKmh = -1;
@@ -295,6 +297,7 @@ public final class NoGps
     private static final String TAG = External.class.getSimpleName();
 
     private static boolean sEnabled;
+    private static boolean sLocalObd;
     // What has been dropped before the core was created, logged once a kind.
     private static boolean sDropLogged;
 
@@ -308,6 +311,18 @@ public final class NoGps
     @UiThread
     public static void setEnabled(boolean enabled)
     {
+      setEnabled(enabled, false);
+    }
+
+    public static boolean usesExternalSpeed()
+    {
+      return sEnabled && !sLocalObd;
+    }
+
+    @UiThread
+    public static void setEnabled(boolean enabled, boolean localObd)
+    {
+      sLocalObd = localObd;
       if (sEnabled != enabled)
         Logger.i(TAG, "External sensors = " + enabled);
       sEnabled = enabled;
@@ -365,7 +380,7 @@ public final class NoGps
         Logger.w(TAG, "Car speed ignored: " + speedKmh + " km/h");
         return false;
       }
-      if (!checkReady("car speed"))
+      if (!checkReady("car speed") || sLocalObd)
         return false;
       nativeOnExternalSpeed(speedKmh, timeMs);
       return true;
